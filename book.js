@@ -25,6 +25,7 @@ const PLATE = {
   ledger: "assets/box.webp",
   clock: "assets/lifecycle.webp",
   scaffold: "assets/ouroboros.webp",
+  neighbors: "assets/flyer.webp",
 };
 
 const MARKS = {
@@ -44,7 +45,7 @@ function whereToLook(name) {
   const n = String(name || "").toLowerCase();
   if (/\bland|acre|site|lot|parcel|property\b/.test(n)) return WHERE_TO_LOOK.land;
   if (/\bbuild|construct|renovat|fit.?out|architect\b/.test(n)) return WHERE_TO_LOOK.construction;
-  if (/\bstaff|salar|wage|nurse|hire|payroll|personnel\b/.test(n)) return WHERE_TO_LOOK.staffing;
+  if (/\bstaff|salar|wage|nurse|hire|payroll|personnel|faculty|teacher|tutor|doctor|clinician|warden|caretaker\b/.test(n)) return WHERE_TO_LOOK.staffing;
   return WHERE_TO_LOOK.other;
 }
 
@@ -72,14 +73,19 @@ function buildPages(book, payload) {
     P({ kind: "ending", kicker: "The better ending", title: p.title, body: p.captions, plate: PLATE.ending, marks: ["composite", "imagining"] });
   }
 
+  if (payload.neighbors) {
+    P({ kind: "neighbors", kicker: "Who else is nearby", title: "The neighbors",
+        body: [payload.neighbors], plate: PLATE.neighbors, marks: [] });
+  }
+
   /* The ledger. Built here, never by the model. */
   const pieces = payload.pieces || [];
   if (pieces.length) {
     P({ kind: "ledger", kicker: "What has to be funded", title: "The pieces", plate: PLATE.ledger, pieces, marks: ["estimate"] });
   }
 
-  if (payload.clock) {
-    P({ kind: "clock", kicker: "The clock", title: "When this has to exist", body: [payload.clock], plate: PLATE.clock, marks: [] });
+  if (payload.clock || payload.clockYear) {
+    P({ kind: "clock", kicker: "The clock", title: "Counting back from the door", plate: PLATE.clock, marks: [] });
   }
 
   if (book.how_to_help) {
@@ -87,6 +93,15 @@ function buildPages(book, payload) {
   }
 
   P({ kind: "notes", kicker: "About this book", title: "Three marks, and what they mean", marks: [] });
+
+  /* Addendum 2 item 6. The ORDER is her rule, so it is applied here rather
+     than asked of the model: advice and introductions first with a draft in
+     hand, money last with the finished book. */
+  const asks = parseAsks(payload.asks);
+  if (asks.total) {
+    P({ kind: "asks", kicker: "The money search", title: "Who to talk to, and in what order",
+        asks, marks: [] });
+  }
 
   /* The scaffold always exists, because its base is her method rather than
      anything generated. Whatever the engine wrote for this particular project
@@ -98,6 +113,8 @@ function buildPages(book, payload) {
     kicker: "For the team, not the donor",
     title: base.heading,
     items: base.items,
+    lede: base.lede || "",
+    systemNote: base.systemNote || "",
     extra: book.scaffold_items || [],
     plate: PLATE.scaffold,
     marks: [],
@@ -105,6 +122,41 @@ function buildPages(book, payload) {
 
   P({ kind: "colophon", kicker: "Colophon", title: "How this book was made", marks: [] });
   return pages;
+}
+
+/* One line per role, each ending in advice, an introduction or money. The
+   keyword is read off the end; a line with none is kept and shown last rather
+   than being guessed at. */
+function parseAsks(text) {
+  const out = { advice: [], introduction: [], money: [], unsorted: [], total: 0 };
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.replace(/^[\s\-\u2022*\d.)]+/, "").trim();
+    if (!line) continue;
+    out.total++;
+    const tail = line.toLowerCase().slice(-28);
+    if (/\bintroduc/.test(tail)) out.introduction.push(line);
+    else if (/\badvice|\badvise/.test(tail)) out.advice.push(line);
+    else if (/\bmoney|\bfunding|\bgift|\bcash/.test(tail)) out.money.push(line);
+    else out.unsorted.push(line);
+  }
+  return out;
+}
+
+function asksHtml(a) {
+  const block = (heading, when, items) => items.length
+    ? `<h3>${esc(heading)}</h3><p style="color:var(--color-text-muted);font-size:var(--text-xs);margin-top:var(--space-1)">${esc(when)}</p>
+       <ul>${items.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ul>`
+    : "";
+  return `<div class="scaffold">
+    ${block("Ask for advice", "First, with a draft in your hand.", a.advice)}
+    ${block("Ask for an introduction", "Also first. An introduction costs the person nothing and is worth more than a list.", a.introduction)}
+    ${block("Ask for money", "Last, with the finished book.", a.money)}
+    ${block("Not yet decided", "Say which of the three each of these is before you go.", a.unsorted)}
+  </div>
+  <p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
+    The order is not a preference. An ask for money made before the story is
+    finished is the ask you only get to make once.
+  </p>`;
 }
 
 function marksHtml(keys) {
@@ -118,10 +170,12 @@ function marksHtml(keys) {
 function ledgerHtml(pieces) {
   const rows = pieces.map((p) => {
     const known = hasFigure(p.amount);
+    const no = /^no$/i.test(String(p.sustains || "").trim());
     return `<tr>
       <td>${esc(p.name)}${p.where ? `<br><em style="color:var(--color-text-muted);font-size:var(--text-xs)">${esc(p.where)}</em>` : ""}</td>
-      <td>${esc(p.mode || "")}</td>
       <td>${esc(p.size || "")}</td>
+      <td>${esc(p.mode || "")}</td>
+      <td>${no ? '<span class="tbp">never pays for itself</span>' : esc(p.sustains || "")}</td>
       <td class="num">${known
         ? esc(p.amount)
         : `<span class="tbp">${esc(TO_BE_PRICED)}</span><br><em style="font-size:var(--text-xs)">${esc(whereToLook(p.name))}</em>`}</td>
@@ -129,14 +183,51 @@ function ledgerHtml(pieces) {
   }).join("");
 
   const unpriced = pieces.filter((p) => !hasFigure(p.amount)).length;
+  /* Addendum 2 item 12. A piece that never covers its own costs is a
+     different ask from a building, and the book says which ones they are
+     rather than letting them sit in a column of one-off numbers. */
+  const forever = pieces.filter((p) => /^no$/i.test(String(p.sustains || "").trim()));
+
   return `<table class="ledger">
-    <thead><tr><th>Piece</th><th>In kind or purchase</th><th>How large</th><th style="text-align:right">How much</th></tr></thead>
+    <thead><tr><th>Piece</th><th>How many at once</th><th>In kind or purchase</th><th>Covers its costs</th><th style="text-align:right">How much</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
   <p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
     In kind and cash are entered the same way: the value is the value.
     ${unpriced ? `${unpriced} of these ${unpriced === 1 ? "is" : "are"} not priced yet. Each one is priced from a market figure for that place, and the donor is shown how the number was made.` : ""}
-  </p>`;
+  </p>
+  ${forever.length ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-3)">
+    <strong>${esc(forever.map((p) => p.name).join(", "))}</strong>
+    ${forever.length === 1 ? "never covers its own costs" : "never cover their own costs"}.
+    That is a different ask from a building: it needs funding that does not end, and a donor should be told so here rather than discover it in year three.
+  </p>` : ""}`;
+}
+
+/* Addendum 2 item 13. The years are counted back HERE, from the opening
+   year the team gave, so the arithmetic is never the model's and never
+   wrong. A line without a year to sit against is still shown, under the
+   table, rather than silently dropped. */
+function clockHtml(payload) {
+  const year = parseInt(String(payload.clockYear || "").match(/\d{4}/)?.[0] || "", 10);
+  const steps = String(payload.clock || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+
+  if (!year) {
+    return `<div class="page__body">${steps.map((x) => `<p>${esc(x)}</p>`).join("") ||
+      "<p>No date was given.</p>"}</div>`;
+  }
+
+  /* steps[0] is the year before opening, steps[1] the one before that. */
+  const rows = [`<tr><td class="num">${year}</td><td><strong>The doors open.</strong></td></tr>`];
+  steps.forEach((text, i) => {
+    rows.push(`<tr><td class="num">${year - 1 - i}</td><td>${esc(text)}</td></tr>`);
+  });
+
+  return `<table class="ledger">
+      <thead><tr><th style="text-align:right">By the end of</th><th>This has to be true</th></tr></thead>
+      <tbody>${rows.join("")}</tbody>
+    </table>
+    ${payload.clockPrecedent ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
+      Somebody has already built one. Theirs took ${esc(payload.clockPrecedent)}.</p>` : ""}`;
 }
 
 const NOTES_HTML = `
@@ -164,14 +255,21 @@ function pageHtml(p, payload) {
     (p.title ? `<h2 class="page__title">${esc(p.title)}</h2>` : "");
 
   if (p.kind === "ledger") return head + ledgerHtml(p.pieces) + marksHtml(p.marks);
+  if (p.kind === "clock") return head + clockHtml(payload) + marksHtml(p.marks);
+  if (p.kind === "asks") return head + asksHtml(p.asks) + marksHtml(p.marks);
   if (p.kind === "notes") return head + NOTES_HTML;
   if (p.kind === "colophon") return head + colophonHtml(payload);
   if (p.kind === "scaffold") {
     const list = (xs) => `<ul>${xs.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ul>`;
     return head +
+      /* Her words, verbatim, first on the page. Not a checklist item, not
+         paraphrased, not punctuated into house style. */
+      (p.lede ? `<blockquote class="scaffold__lede">${esc(p.lede)}</blockquote>` : "") +
       `<div class="scaffold">${list(p.items)}` +
       (p.extra?.length ? `<h3>For this project in particular</h3>${list(p.extra)}` : "") +
-      `</div>` + marksHtml(p.marks);
+      `</div>` +
+      (p.systemNote ? `<p class="scaffold__system">${esc(p.systemNote)}</p>` : "") +
+      marksHtml(p.marks);
   }
 
   const body = (p.body || []).filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join("");

@@ -23,8 +23,8 @@
 
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { checkTurn, dossierAsk } from "../lambda/rails.mjs";
-import { DOSSIER_DECLINE, byId, CHAPTERS } from "../../spine.js";
+import { checkTurn, dossierAsk, looksLikeNameList } from "../lambda/rails.mjs";
+import { DOSSIER_DECLINE, ROLES_ONLY, LIST_REPLY, byId, CHAPTERS } from "../../spine.js";
 
 const PORT = Number(process.env.PORT || 8789);
 const books = new Map();
@@ -105,6 +105,14 @@ const server = createServer(async (req, res) => {
   try { payload = JSON.parse(body || "{}"); } catch { return send(res, 400, { error: "bad_json" }); }
 
   if (url.pathname.endsWith("/turn")) {
+    /* Addendum 2 item 7, same as the engine: one reply, no model. */
+    if ((payload.chapter === "money" || payload.chapter === "asks") &&
+        looksLikeNameList(payload.answer)) {
+      return send(res, 200, {
+        reflection: LIST_REPLY, passage: "", followup: null,
+        draft_composite: null, also_file: [], notice: "brought_a_list", declined: true,
+      });
+    }
     if (dossierAsk(payload.answer)) {
       return send(res, 200, {
         reflection: DOSSIER_DECLINE, passage: "", followup: payload.question,
@@ -112,7 +120,17 @@ const server = createServer(async (req, res) => {
       });
     }
     const said = [payload.answer, ...(payload.soFar || []).map((s) => s.text)].join("\n");
-    const { clean, findings } = checkTurn(stubTurn(payload), said);
+    const { clean, findings } = checkTurn(stubTurn(payload), said, payload.chapter);
+
+    /* The money chapter files nothing rather than falling back to their own
+       words, which is what carried the name. Same as the engine. */
+    if (findings.some((f) => f.rule === "name_in_money")) {
+      return send(res, 200, {
+        reflection: ROLES_ONLY, passage: "", followup: payload.question,
+        draft_composite: null, also_file: [],
+        notice: "name_not_kept",
+      });
+    }
 
     /* The real fallback, so the page can be shown what a caught rail does. */
     if (findings.length) {

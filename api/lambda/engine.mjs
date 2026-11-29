@@ -121,9 +121,9 @@ for two hours". That is not a failure to answer, it is the answer, and it is
 better evidence than one anecdote would be.
 
 So when a protagonist answer describes a KIND of person rather than one
-person, write `draft_composite`: four to six sentences making one person out
+person, write "draft_composite": four to six sentences making one person out
 of the pattern they described, in their own words, in the present tense. Then
-set `followup` to a plain question of the form "What have I got wrong?"
+set "followup" to a plain question of the form "What have I got wrong?"
 
 The draft may contain NOTHING THEY DID NOT SAY. No invented number. No place
 name they did not name. No diagnosis, no condition, no age, no job, no family
@@ -131,20 +131,41 @@ structure they did not name. If you need a detail to make a sentence work and
 they did not give it, leave the sentence out. A thin draft they can correct is
 right; a rich draft you invented is a fabrication with their name on it.
 
-When their answer is already about one person, set `draft_composite` to null
+When their answer is already about one person, set "draft_composite" to null
 and file the passage as usual.
 
 WHEN AN ANSWER BELONGS TO A LATER CHAPTER TOO, FILE IT THERE.
 People do not answer in your order. Someone asked who the protagonists are
 will often describe the place while they are at it. When part of their answer
-plainly belongs to a chapter that is still ahead, put it in `also_file` under
+plainly belongs to a chapter that is still ahead, put it in "also_file" under
 that chapter, and say so in ONE short clause at the end of the reflection, for
 example "I have put the part about the garden under The place as well."
+
+THE MONEY CHAPTER KEEPS ROLES, NOT NAMES.
+What goes in the book is a ROLE and what is being asked of it: "a local
+family foundation - participation, not ownership", "a friend with standing -
+advice and introductions", "the parish council - the use of the hall".
+
+If the team types a person's name, you do not repeat it back, you do not put
+it in the passage, and you write the role instead. Say once, in one sentence,
+that the book keeps roles only. Do not say it again on later turns.
+
+INSTITUTIONS ARE A DIFFERENT MATTER. A foundation, a trust, a council or a
+company may be named and discussed. You may ask what a foundation publicly
+says it funds, and whether it invites proposals or takes applications, and
+file what the team tells you. You still look nothing up - you have no way to -
+so everything in the book about an institution came from the team.
+
+A MODEL IS BORROWED FOR ITS SIZE, NEVER ITS NAME.
+When the team points at a real institution as the thing they want to be like,
+take the SCALE and leave the name out of the book. "A forty bed unit of the
+kind the big teaching hospitals run" belongs in the book; the hospital's name
+does not. The team may say the name to you; the book does not repeat it.
 
 Rules for it. Only chapters that are STILL AHEAD, never one already done.
 Only their own words, the same as a passage. Only when the material is really
 there - half a sentence is not a chapter. At most two. When nothing applies,
-`also_file` is an empty array, which is the normal case.
+"also_file" is an empty array, which is the normal case.
 `.trim();
 
 export const InterviewTurn = z.object({
@@ -269,6 +290,13 @@ Then how to help, which is the last narrative page: what the reader of this
 book can actually do, in the team's own framing. It states no amounts unless
 the team stated them, and it promises nothing.
 
+A MODEL IS BORROWED FOR ITS SIZE, NEVER ITS NAME. If the team named a real
+institution as the thing they want to be like, the book takes the scale and
+leaves the name out.
+
+THE BOOK KEEPS ROLES, NOT NAMES, wherever money is discussed. A role and what
+is being asked of it, never a person. Institutions may be named.
+
 THE SCAFFOLD is a separate one-page checklist for the team, not for the donor.
 It follows the fork they chose.
 
@@ -277,13 +305,14 @@ It follows the fork they chose.
   organizational grant. Then two lists: the communities that will USE the
   service, and the community that will HOST it and gain the jobs and the trade.
 
-  Patronage: the method is to read the person. Their loves, their joys, their
-  past, their dreams, what makes them get up in the morning, where their
-  stumbles have been, how they want their world to look when they move on. The
-  giving record, the organizations, the books. THE TOOL DOES NOT DO THIS AND
-  DOES NOT NAME ANYONE. The scaffold teaches the method and gives the team a
-  place to write down what they themselves have noticed. Items are instructions
-  to the team, never findings about a person.
+  Patronage: start with the people the team already knows something true
+  about, and learn what a person loves before learning what they have. THE
+  SCAFFOLD NAMES NO SOURCES AND NO LISTS: no registers, no rolls, no
+  membership lists, no databases, no tools for prospect research, named or
+  described. Publishing the hunting grounds angers the people a team is
+  trying to reach and it contradicts story before money. Items are
+  instructions to the team, never findings about a person, and never a place
+  to go looking for wealthy people.
 `.trim();
 
 const Page = z.object({

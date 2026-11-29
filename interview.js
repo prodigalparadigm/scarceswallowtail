@@ -11,7 +11,8 @@
  */
 
 import { CHAPTERS, TOC_CHAPTERS, WELCOME, STORY_CHAPTERS, byId, mergedPassage,
-         DOSSIER_DECLINE, dossierAsk } from "./spine.js";
+         DOSSIER_DECLINE, dossierAsk, ROLES_ONLY, LIST_REPLY,
+         personNames, looksLikeNameList } from "./spine.js";
 
 const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
 const OFFLINE = !API;
@@ -24,8 +25,9 @@ const blank = () => ({
   started: new Date().toISOString(),
   fork: null,
   answers: {},     // chapterId -> { answer, passage }
-  pieces: [],      // { name, mode, amount, where, tax, size }
+  pieces: [],      // { name, size, where, mode, amount, tax, sustains }
   pieceIdx: 0,
+  fields: {},      // chapterId -> { ... } for chapters that carry a sub-form
   cursor: null,    // chapterId we are on, null = welcome
 });
 
@@ -46,6 +48,7 @@ function load() {
       delete o.answers.family;
     }
     if (o.cursor === "family") o.cursor = "people";
+    if (!o.fields) o.fields = {};
     return o;
   } catch { return null; }
 }
@@ -80,6 +83,13 @@ function stepIndex() {
   const i = all.findIndex((s) =>
     s.id === S.cursor && (s.id !== "piece" || s.pieceIdx === S.pieceIdx));
   return i;
+}
+
+/* Where a chapter's sub-form answers live. */
+function fieldStore(step) {
+  if (step.id === "piece") return S.pieces[step.pieceIdx];
+  if (!S.fields[step.id]) S.fields[step.id] = {};
+  return S.fields[step.id];
 }
 
 function answerKey(step) {
@@ -136,22 +146,28 @@ function render() {
     }
   }
 
-  /* the per-piece sub-form */
-  const fields = $("t-fields");
-  fields.hidden = step.id !== "piece";
-  if (step.id === "piece") {
-    const p = S.pieces[step.pieceIdx];
-    fields.innerHTML = byId("piece").fields.map((f) => `
+  /* The sub-form. Any chapter may carry one; a piece keeps its answers in
+     S.pieces[i] and every other chapter in S.fields[chapterId]. */
+  const fieldsEl = $("t-fields");
+  const spec = q.fields || [];
+  fieldsEl.hidden = spec.length === 0;
+  if (spec.length) {
+    const store = fieldStore(step);
+    fieldsEl.innerHTML = spec.map((f) => `
       <div class="iv__passage">
         <label for="pf-${f.id}">${esc(f.label)}</label>
-        <textarea id="pf-${f.id}" rows="1" data-pf="${f.id}"
-          placeholder="${esc(f.placeholder)}" style="min-height:48px;font-family:var(--font-body)">${esc(p[f.id] || "")}</textarea>
+        ${f.choices
+          ? `<div class="iv__foot" role="group" aria-label="${esc(f.label)}">${f.choices.map((c) =>
+              `<button class="btn btn--small ${store[f.id] === c ? "btn--light" : "btn--quiet"}" type="button"
+                 data-pc="${f.id}" data-pv="${esc(c)}" aria-pressed="${store[f.id] === c}">${esc(c)}</button>`).join("")}</div>`
+          : `<textarea id="pf-${f.id}" rows="1" data-pf="${f.id}"
+               placeholder="${esc(f.placeholder)}" style="min-height:48px;font-family:var(--font-body)">${esc(store[f.id] || "")}</textarea>`}
       </div>`).join("");
-    for (const t of fields.querySelectorAll("[data-pf]")) {
-      t.addEventListener("input", () => {
-        S.pieces[step.pieceIdx][t.dataset.pf] = t.value;
-        save();
-      });
+    for (const t of fieldsEl.querySelectorAll("[data-pf]")) {
+      t.addEventListener("input", () => { fieldStore(step)[t.dataset.pf] = t.value; save(); });
+    }
+    for (const b of fieldsEl.querySelectorAll("[data-pc]")) {
+      b.addEventListener("click", () => { fieldStore(step)[b.dataset.pc] = b.dataset.pv; save(); render(); });
     }
   }
 
@@ -237,11 +253,16 @@ function flag(notice, fallback) {
     composite_drafted: "<strong>A draft, not a decision.</strong> You answered in patterns, which is how people who have seen a lot of this answer. So here is one person made out of what you said, containing nothing you did not say. Correct it until it is true - what is in the box is what goes in the book.",
     number_not_known: `<strong>No number invented.</strong> The book will print "to be priced from local market figures" here, and the scaffold will tell you where that figure is found for your place.`,
     asked_for_dossier: `<strong>Not this tool's job.</strong> ${DOSSIER_DECLINE}`,
+    brought_a_list: "<strong>Nothing is ranked here.</strong> A list of people is not a plan, and this tool will not score one, add to one, or tell you who on it is worth your time. Start with the ones you already know something true about.",
+    name_not_kept: "<strong>Nothing was filed for this one.</strong> Write it as a role and what you are asking of it - \"a family that has given here before - participation\" - and it will go in the book.",
     jumped_to_money: "<strong>Story first.</strong> The money chapter is still ahead. It reads very differently once the rest of the book stands up.",
   };
-  const m = fallback
-    ? `<strong>Your own words, filed as written.</strong> The tool's draft put in a figure you had not given, so it was thrown away rather than let a number into the book that did not come from you.`
-    : msgs[notice];
+  /* A notice that means NOTHING WAS FILED always wins over the generic
+     fallback line, which says "filed as written" and would be a plain lie on
+     a turn where nothing was filed at all. */
+  const m = msgs[notice] || (fallback
+    ? `<strong>Your own words, filed as written.</strong> The tool's draft put in something you had not given, so it was thrown away rather than let anything into the book that did not come from you.`
+    : null);
   el.hidden = !m;
   el.innerHTML = m || "";
 }
@@ -262,6 +283,20 @@ async function post(route, body) {
 async function sendTurn(step, answer) {
   const q = questionFor(step);
 
+  /* Addendum 2 item 7. A list of people brought in wholesale gets ONE reply
+     and no model call. The tool does not rank it, enrich it, or comment on
+     it, so there is nothing for a model to be asked. */
+  if ((step.id === "money" || step.id === "asks") && looksLikeNameList(answer)) {
+    return {
+      reflection: LIST_REPLY,
+      passage: "",
+      followup: null,
+      draft_composite: null,
+      also_file: [],
+      notice: "brought_a_list",
+    };
+  }
+
   /* Rule 1 runs here as well as in the engine. Offline there IS no engine, so
      without this the one request the tool must always refuse would be filed
      like any other answer. */
@@ -277,9 +312,23 @@ async function sendTurn(step, answer) {
   }
 
   /* Offline: file their words verbatim. No reflection is better than a faked
-     one, and the page says which it is. */
+     one, and the page says which it is.
+
+     Except in the money chapter, where filing verbatim would store a name the
+     team typed. Addendum 2 item 5 says the book keeps roles only, and that
+     has to be true of the build with no engine as well. */
   if (OFFLINE) {
     await new Promise((r) => setTimeout(r, 180));
+    if ((step.id === "money" || step.id === "asks") && personNames(answer).length) {
+      return {
+        reflection: ROLES_ONLY,
+        passage: "",
+        followup: q.question,
+        draft_composite: null,
+        also_file: [],
+        notice: "name_not_kept",
+      };
+    }
     return {
       reflection: "The engine is not wired up on this build, so your answer has been filed exactly as you wrote it.",
       passage: answer.trim(),
@@ -361,7 +410,12 @@ $("t-form").addEventListener("submit", async (e) => {
        so writing the request into the book as a passage would be the tool
        doing it anyway, one layer down. The question stays on the table and
        whatever was filed before is left alone. */
-    const declined = turn.notice === "asked_for_dossier";
+    /* Three kinds of turn file nothing: a declined dossier, a list of people
+       brought in wholesale, and a money answer that carried a name. In each
+       case the tool has just said it does not do that, and writing the answer
+       into the book anyway would be doing it one layer down. */
+    const declined = ["asked_for_dossier", "brought_a_list", "name_not_kept"]
+      .includes(turn.notice);
 
     /* A draft composite IS the passage. The model wrote one person out of the
        pattern they described and asked what it got wrong; whatever they leave
@@ -492,6 +546,11 @@ $("bind").addEventListener("click", async () => {
     fork: S.fork || "unsure",
     project: mergedPassage(S.answers, "inkling"),
     clock: S.answers.clock?.passage || "",
+    /* The clock's sub-form, so book.js can count the years back itself. */
+    clockYear: S.fields.clock?.year || "",
+    clockPrecedent: S.fields.clock?.precedentTook || "",
+    neighbors: S.answers.neighbors?.passage || "",
+    asks: S.answers.asks?.passage || "",
     passages,
     pieces: S.pieces.map((p, k) => ({
       name: p.name,
@@ -500,6 +559,7 @@ $("bind").addEventListener("click", async () => {
       where: p.where || "",
       tax: p.tax || "",
       size: p.size || "",
+      sustains: p.sustains || "",
       note: S.answers[`piece:${k}`]?.passage || "",
     })),
   };

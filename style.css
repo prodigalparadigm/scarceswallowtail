@@ -431,3 +431,12 @@ a, button, input, textarea, select { transition: color var(--transition-interact
   .page__panel { border: 1px solid #bbb; min-height: 60mm; }
   a { text-decoration: none; color: inherit; }
 }
+
+/* --- the scaffold's opening quotation (addendum 2 item 1) --- */
+.scaffold__lede { font-family: var(--font-display); font-size: var(--text-lg); line-height: 1.45;
+                  color: var(--color-ink); border-left: 3px solid var(--color-primary);
+                  padding: var(--space-4) var(--space-5); margin-bottom: var(--space-5);
+                  background: #fff8ea; }
+.scaffold__system { margin-top: var(--space-5); padding-top: var(--space-4);
+                    border-top: 1px solid var(--color-divider); font-size: var(--text-sm);
+                    color: var(--color-text-muted); line-height: 1.6; }

@@ -62,8 +62,17 @@ a system prompt is a wish.
 | 5 | Everything imagined is marked | Same. Strike it by removing two entries from `MARKS`. |
 | 6 | Story before money | A gate in `api/lambda/index.mjs`, and again in the page. |
 | 7 | No fundraising promises | `promiseRail()`, on the way out. |
-| 8 | Her words stay hers | The scaffold base in `spine.js` is her method verbatim, not generated. |
+| 8 | Her words stay hers | The scaffold base in `spine.js` is her method verbatim, not generated. The patronage scaffold opens with her own paragraph, compared **byte for byte** by the harness. |
+| - | The money chapter keeps roles, not names | `personNames()` in `spine.js`, run on what the tool writes in the money chapter. Catches a person, leaves an institution alone. It is the one place a twice-failed turn files **nothing** rather than falling back to the team's words, because their words are what carried the name. |
+| - | No lists of people are ranked | `looksLikeNameList()`. Three or more name-shaped things gets one fixed reply and no model call. |
+| - | The patronage scaffold names no sources | No registers, rolls, membership lists, databases or prospect-research tools, named or described. The harness greps for all of them. |
 | 9 | Hyphens, never em dashes | `hyphens()` over every string the model returns, and a QA check over every shipped file. |
+
+**The pages that carry numbers are built in code, never by the model.** The
+ledger, the backward clock table and the ordering of who to talk to are all
+assembled from what the team typed. The model writes the narrative pages and
+is told not to restate amounts. The clock in particular never asks a model to
+subtract years from a date.
 
 **The ledger is built in code, never by the model.** The model writes the
 narrative pages and is told explicitly not to restate amounts. That is rule 2
@@ -119,7 +128,7 @@ request; if Kathleen arranges it, the line can be tightened and should be.
 
     node api/qa/harness.mjs
 
-Ninety-four checks, all offline, all free. They cover the landing page's
+A hundred and thirty-eight checks, all offline, all free. They cover the landing page's
 removals, the key's absence from every file, the spine copy not having
 drifted, every rail, the money gate, the model ids, the book's marks, and that
 no client or private name is anywhere in the tree. The run ends by printing

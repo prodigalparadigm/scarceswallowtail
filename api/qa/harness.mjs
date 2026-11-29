@@ -10,6 +10,7 @@
  */
 
 import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -21,6 +22,31 @@ const results = [];
 function ok(name, cond, detail = "") {
   if (cond) { pass++; results.push(["PASS", name, ""]); }
   else { fail++; results.push(["FAIL", name, detail]); }
+}
+
+
+/* ----------------------------- 0. everything shipped actually parses -------
+   Added after a backtick inside the INTERVIEW_SYSTEM template literal closed
+   the string early. The file still LOOKED right, every text check passed, and
+   the Lambda would have failed to load at all. Nothing else in this harness
+   would have caught it, because nothing else runs the parser. */
+{
+  const files = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === ".git" || e.name === "skeleton_original") continue;
+      const rel = join(dir, e.name);
+      if (e.isDirectory()) { walk(rel); continue; }
+      if (/\.(mjs|js)$/.test(e.name)) files.push(rel);
+    }
+  };
+  walk(".");
+  const broken = [];
+  for (const f of files) {
+    try { execFileSync(process.execPath, ["--check", join(ROOT, f)], { stdio: "pipe" }); }
+    catch (e) { broken.push(`${f}: ${String(e.stderr).split("\n").find((l) => /Error/.test(l)) || "parse error"}`); }
+  }
+  ok(`all ${files.length} shipped scripts parse`, broken.length === 0, broken.join(" | "));
 }
 
 /* ------------------------------------------------- 1. the landing page */
@@ -347,6 +373,139 @@ const spine = await import(join(ROOT, "spine.js"));
   ok("config.js holds no key", !/sk-ant-|apiKey/i.test(cfg));
   ok("the stub engine exists for testing the page without spending",
     existsSync(join(ROOT, "api/qa/stub-engine.mjs")));
+}
+
+
+/* =================== addendum 2 ======================================== */
+
+/* --------------- 17. items 1-4: the patronage scaffold */
+{
+  const sc = spine.SCAFFOLD_BASE.patronage;
+  /* Item 1: her words, byte for byte. If this ever fails, do not "fix" the
+     quote to match the test - find out who edited it. */
+  const VERBATIM = "Your relationships are the brightest road to success. Be a loud mouth - talk about your big dreams, to everyone. You don't know who knows who, really. You might just get lucky. Plus, believe it or not, people love big dreams and they will pitch in with their story telling. Make it pretty and shiny and wonderful and tell the tale and do the dreaming and never stop.";
+  ok("her opening words are present byte for byte", sc.lede === VERBATIM,
+    sc.lede ? "DRIFTED from the words she gave" : "missing");
+  ok("the scaffold renders the quotation first",
+    /scaffold__lede/.test(read("book.js")) && /p\.lede \? /.test(read("book.js")));
+  ok("nothing passes her quotation through the hyphens rail",
+    !/hyphens\(.*lede|lede.*hyphens\(/.test(read("book.js") + read("api/lambda/rails.mjs")));
+
+  /* Item 2: no sources, no lists, anywhere on that page. */
+  const banned = /\bregister|\brolls?\b|membership list|database|prospect research|giving record|who they get photographed|wealth screen|donor list/i;
+  ok("the patronage scaffold names no sources and no lists",
+    !banned.test(JSON.stringify(sc)));
+  ok("the engine is told the same", /SCAFFOLD NAMES NO SOURCES AND NO LISTS/.test(read("api/lambda/engine.mjs")));
+  ok("the old reading-method enumeration is gone from the scaffold",
+    !/photograph|throwaway comment|read their books/i.test(JSON.stringify(sc)));
+
+  /* Item 3: three instructions, in her order. */
+  ok("three instructions, in order", sc.items.length === 3 &&
+    /already know something true about/.test(sc.items[0]) &&
+    /loves before you learn what they have/.test(sc.items[1]) &&
+    /taught by hand/.test(sc.items[2]));
+
+  /* Item 4: one honest sentence about the system, on the page. */
+  ok("the page carries the sentence about introductions",
+    /runs on introductions/.test(sc.systemNote || "") &&
+    /scaffold__system/.test(read("book.js")));
+}
+
+/* --------------- 18. items 5-8: the money chapter keeps roles */
+{
+  const money = spine.byId("money");
+  ok("every money variant asks for roles and what is asked of them",
+    Object.values(money.variants).every((v) => /Roles, not names/.test(v.note)));
+  ok("no money variant invites a name",
+    !Object.values(money.variants).some((v) => /name of|who is the person|their name/i.test(v.question)));
+
+  /* Item 5, the rail. A person is caught; an institution is not. */
+  ok("a person's name is caught", rails.personNames("We would ask Margaret Ellsworth.").length === 1);
+  ok("a title and a surname are caught once",
+    rails.personNames("Dr Price might help.").length === 1);
+  ok("a foundation is NOT a person", rails.personNames("The Hallam Foundation gives locally.").length === 0);
+  ok("a parish council is NOT a person", rails.personNames("Millbrook Parish Council owns the hall.").length === 0);
+  ok("a role is NOT a person",
+    rails.personNames("A local family foundation - participation, not ownership.").length === 0);
+  ok("a place is NOT a person", rails.personNames("It would sit in Millbrook, north of the county.").length === 0);
+  ok("checkTurn runs the name rail in the money chapter only",
+    rails.checkTurn({ passage: "Ask Margaret Ellsworth." }, "", "money")
+      .findings.some((f) => f.rule === "name_in_money") &&
+    rails.checkTurn({ passage: "Ask Margaret Ellsworth." }, "", "people")
+      .findings.every((f) => f.rule !== "name_in_money"));
+  ok("the money chapter does NOT fall back to their own words",
+    /name_in_money/.test(read("api/lambda/index.mjs")) &&
+    /filing them\n         would store exactly what the rail just caught/.test(read("api/lambda/index.mjs")));
+  ok("the roles-only sentence is a constant, said once",
+    /^The book keeps roles, not names\./.test(spine.ROLES_ONLY));
+
+  /* Item 6. */
+  const asks = spine.byId("asks");
+  ok("there is a question about advice, introduction or money",
+    asks && /advice, an introduction, or money/.test(asks.question));
+  ok("it files into the money chapter", asks.filesInto === "money");
+  ok("the ORDER is applied in code, not asked of the model",
+    /parseAsks/.test(read("book.js")) && /Ask for advice/.test(read("book.js")) &&
+    /Last, with the finished book/.test(read("book.js")));
+
+  /* Item 7. */
+  ok("a list of people is recognised",
+    rails.looksLikeNameList("Margaret Ellsworth\nJohn Fairweather\nSusan Blackwood"));
+  ok("a list of ROLES is not mistaken for one",
+    !rails.looksLikeNameList("A local family foundation - money\nThe parish council - advice\nA friend with standing - introduction"));
+  ok("the one reply is a constant and costs no model call",
+    spine.LIST_REPLY === "Which of these do you already know something true about?" &&
+    /looksLikeNameList\(answer\)/.test(read("api/lambda/index.mjs")));
+  ok("the tool does not rank or comment on a list",
+    /not rank, enrich or comment/.test(read("api/lambda/index.mjs")));
+
+  /* Item 8. */
+  ok("institutions may be asked about and are not names",
+    /INSTITUTIONS ARE A DIFFERENT MATTER/.test(read("api/lambda/engine.mjs")) &&
+    /invites proposals or takes applications/.test(read("api/lambda/engine.mjs")));
+  ok("it still looks nothing up", /look nothing up - you have no way to/.test(read("api/lambda/engine.mjs")));
+}
+
+/* --------------- 19. items 9-12: the pieces */
+{
+  const f = spine.byId("piece").fields.map((x) => x.id);
+  ok("size is asked before price", f.indexOf("size") < f.indexOf("amount"));
+  ok("the size question is hers",
+    /How many do you serve at one time\?/.test(spine.byId("piece").fields[0].label));
+
+  const n = spine.byId("neighbors");
+  ok("there is a neighbors chapter", !!n);
+  ok("it asks who nearby does part of this and what happened to them",
+    /already does part of this, and what happened to them/.test(n.question));
+  ok("it asks help, compete or partner",
+    /helps them, competes with them, or needs them as a partner/.test(n.note));
+  ok("it comes after the pieces and before the clock",
+    spine.CHAPTERS.findIndex((c) => c.id === "neighbors") > spine.CHAPTERS.findIndex((c) => c.id === "piece") &&
+    spine.CHAPTERS.findIndex((c) => c.id === "neighbors") < spine.CHAPTERS.findIndex((c) => c.id === "clock"));
+  ok("the book has a neighbors page", /kind: "neighbors"/.test(read("book.js")));
+
+  ok("a model is borrowed for its size, never its name",
+    /BORROWED FOR ITS SIZE, NEVER ITS NAME/.test(read("api/lambda/engine.mjs")));
+
+  ok("every piece is asked whether it covers its own costs",
+    f.includes("sustains") &&
+    /Will this ever cover its own costs\?/.test(JSON.stringify(spine.byId("piece").fields)));
+  ok("a piece that never does is flagged in the book",
+    /never pays for itself/.test(read("book.js")) &&
+    /different ask from a building/.test(read("book.js")));
+}
+
+/* --------------- 20. item 13: the clock, counted backwards */
+{
+  const c = spine.byId("clock");
+  ok("the clock asks for the opening year first",
+    /What year do the doors open\?/.test(c.question));
+  ok("it then walks back a year at a time", /walk it backwards/.test(c.note));
+  ok("it asks how long a precedent took",
+    c.fields.some((x) => x.id === "precedentTook"));
+  ok("the years are counted back in code, never by the model",
+    /function clockHtml/.test(read("book.js")) && /year - 1 - i/.test(read("book.js")));
+  ok("the table is shown", /By the end of/.test(read("book.js")));
 }
 
 /* --------------------------------------------------------------- report */

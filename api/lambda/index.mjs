@@ -11,9 +11,9 @@ import {
   INTERVIEW_SYSTEM, InterviewTurn, interviewPrompt,
   ASSEMBLE_SYSTEM, Book, assemblePrompt, RAIL_RETRY,
 } from "./engine.mjs";
-import { checkTurn, hyphensDeep, dossierAsk, numbersRail } from "./rails.mjs";
+import { checkTurn, hyphensDeep, dossierAsk, numbersRail, looksLikeNameList } from "./rails.mjs";
 import { safeDetail } from "./safelog.mjs";
-import { byId, CHAPTERS, STORY_CHAPTERS, DOSSIER_DECLINE } from "./spine.mjs";
+import { byId, CHAPTERS, STORY_CHAPTERS, DOSSIER_DECLINE, ROLES_ONLY, LIST_REPLY } from "./spine.mjs";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const lambda = new LambdaClient({});
@@ -96,6 +96,17 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
     };
   }
 
+  /* Addendum 2 item 7. A list of people brought in wholesale gets ONE reply
+     and no model call, because there is nothing to ask a model: the tool does
+     not rank, enrich or comment on such a list. */
+  if ((chapterId === "money" || chapterId === "asks") && looksLikeNameList(answer)) {
+    note("name_list_declined", { chapter: chapterId });
+    return {
+      reflection: LIST_REPLY, passage: "", followup: null,
+      draft_composite: null, also_file: [], notice: "brought_a_list", declined: true,
+    };
+  }
+
   const key = await apiKey();
   const c = client(key);
   /* What is still ahead, so `also_file` can only ever point forward. The page
@@ -145,7 +156,7 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
     /* The rails. The team's own words for this turn, plus everything they have
        already said, are the ONLY source a number may come from. */
     const said = [answer, ...(soFar || []).map((s) => s.text)].join("\n");
-    const { clean, findings } = checkTurn(res.parsed_output, said);
+    const { clean, findings } = checkTurn(res.parsed_output, said, chapterId);
 
     if (!findings.length) {
       /* Belt and braces on the direction of travel. The model was told only
@@ -165,6 +176,20 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
     });
 
     if (attempt === 1) {
+      /* The money chapter is the exception to the fallback. Everywhere else,
+         filing the team's own words is strictly safer than the tool's draft.
+         Here it is not: their words are what carried the name, so filing them
+         would store exactly what the rail just caught. File nothing, say why,
+         and leave the question on the table. */
+      if (findings.some((f) => f.rule === "name_in_money")) {
+        note("rail_name_blocked", { chapter: chapterId });
+        return {
+          reflection: ROLES_ONLY, passage: "", followup: question,
+          draft_composite: null, also_file: [],
+          notice: "name_not_kept", usage, retried: true,
+        };
+      }
+
       /* Twice is not a slip, but failing the turn would lose the visitor's
          answer, which is the one thing in this tool that is actually theirs.
          So fall back to their own words, say so plainly, and carry on. That is
@@ -204,6 +229,17 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
    take longer than the 30 seconds API Gateway allows a request, so the page
    gets a ticket and polls, exactly as the Kurultai does for its document. */
 async function runAssemble(payload, note) {
+  /* Addendum 2 item 7. A list of people brought in wholesale gets ONE reply
+     and no model call, because there is nothing to ask a model: the tool does
+     not rank, enrich or comment on such a list. */
+  if ((chapterId === "money" || chapterId === "asks") && looksLikeNameList(answer)) {
+    note("name_list_declined", { chapter: chapterId });
+    return {
+      reflection: LIST_REPLY, passage: "", followup: null,
+      draft_composite: null, also_file: [], notice: "brought_a_list", declined: true,
+    };
+  }
+
   const key = await apiKey();
   const c = client(key);
   const messages = [{ role: "user", content: assemblePrompt(payload) }];

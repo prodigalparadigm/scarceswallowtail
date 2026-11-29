@@ -161,7 +161,8 @@ export function promiseRail(written) {
    request and a filed passage, and the tool has to decline the same way
    whether the engine answered or nobody did. Re-exported here so the engine
    keeps reaching for its rails in one place. */
-export { dossierAsk } from "./spine.mjs";
+import { dossierAsk } from "./spine.mjs";
+export { dossierAsk };
 
 
 /* ---------- the draft composite's own rail ----------
@@ -214,11 +215,26 @@ export function unsaidProperNouns(written, said) {
   return findings;
 }
 
+
+/* ---------- addendum 2 items 5 and 7 ----------
+   personNames() and looksLikeNameList() live in the spine, because the PAGE
+   needs them too: with no engine wired up the browser is the only thing
+   standing between a typed name and a filed passage. Re-exported here so the
+   engine keeps reaching for its rails in one place.
+
+   The client must never import from this directory - api/lambda/spine.mjs is
+   generated at build time and is not served - so the shared half lives in
+   spine.js and only the engine-only half lives here. */
+/* Imported AND re-exported, not just re-exported: `export ... from` does not
+   create a local binding, so checkTurn below could not see personNames. */
+import { personNames, looksLikeNameList } from "./spine.mjs";
+export { personNames, looksLikeNameList };
+
 /* ---------- putting them together ----------
    One pass over what the model produced for a turn. Returns the cleaned object
    plus whatever the rails caught, so the caller decides between a retry, a
    fallback, and letting it through. */
-export function checkTurn(turn, said) {
+export function checkTurn(turn, said, chapterId) {
   const clean = hyphensDeep(turn);
   const findings = [];
 
@@ -238,6 +254,18 @@ export function checkTurn(turn, said) {
     }
     for (const f of promiseRail(text)) {
       findings.push({ rule: "money_promise", field, pattern: f.pattern });
+    }
+  }
+
+  /* The money chapter keeps roles, not names. Checked on what the TOOL
+     writes, so a name the team typed cannot travel into the book through the
+     passage the tool files back. */
+  if (chapterId === "money" || chapterId === "asks") {
+    for (const [field, text] of texts) {
+      if (!text) continue;
+      for (const f of personNames(text)) {
+        findings.push({ rule: "name_in_money", field, value: f.value });
+      }
     }
   }
 

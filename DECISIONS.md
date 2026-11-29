@@ -1,3 +1,131 @@
+# Addendum 2, item by item
+
+Written after the third pass, 29 Nov 2026. One line per item as asked.
+
+## The patronage scaffold
+
+**1. Her words open the page, verbatim. DONE.** They are the first thing on
+the patronage scaffold, set as a quotation. Nothing touches them: they are
+static text in `spine.js`, so the hyphens rail never sees them and the model
+is never asked to restate them. The harness compares them **byte for byte**
+and fails on any drift. If that test ever fails, do not fix the quote to
+match the test - find out who edited it.
+
+**2. It names no sources and no lists. DONE.** The scaffold's old item
+enumerating the giving record, the organizations, the photographs and the
+throwaway comments is **gone**. The harness fails on "register", "roll",
+"membership list", "database", "prospect research", "giving record",
+"photographed", "wealth screen" or "donor list" appearing anywhere in that
+scaffold. The engine's assembly instructions carry the same ruling, in your
+words: publishing the hunting grounds angers the people a team is trying to
+reach, and it contradicts story before money.
+
+**3. The three instructions, in your order. DONE.** Exactly three, nothing
+added. The harness checks there are three and that they are these.
+
+**4. The sentence about the system. DRAFTED, AWAITING YOUR WORD.** It sits
+under the three instructions, in the tool's voice:
+
+> This part of the world runs on introductions. It should not, and a good
+> project with nobody to make them is the ordinary way a good project dies.
+> The way through is not a better list, it is one person who already does
+> this well and is willing to make the introductions for you.
+
+Change it in `SCAFFOLD_BASE.patronage.systemNote` or strike it by emptying
+the string.
+
+## The money chapter
+
+**5. No field for a person's name. DONE, in four places.** All three money
+variants now ask "Who would you talk to first, and what would you be asking
+of them?" and say "Roles, not names" with your two examples. Then:
+
+- a **rail** catches a person's name in what the tool writes, and leaves
+  institutions alone - "Margaret Ellsworth" and "Dr Price" are caught, "The
+  Hallam Foundation", "Millbrook Parish Council" and "A local family
+  foundation" are not;
+- the money chapter is the **one exception to the fallback**. Everywhere else
+  a twice-failed turn falls back to the team's own words. Here that would
+  store exactly what the rail caught, so it **files nothing**, says the
+  sentence once, and leaves the question on the table;
+- it runs **offline too**, so the build with no engine behaves the same.
+
+Verified in a browser: typing a name files nothing and the name appears
+nowhere in the stored interview.
+
+**6. Three kinds of first ask. DONE, and the order is code.** A question after
+the money chapter asks which of advice, an introduction or money each one is.
+The **ordering is not asked of the model and not left to the team** - the book
+groups them itself: advice first, introductions first, money last, with your
+reason printed under it. A line that names none of the three is kept and shown
+under "Not yet decided" rather than guessed at. Verified: typed money-first,
+printed advice-first.
+
+**7. A list of wealthy people gets one response. DONE, and it costs nothing.**
+Three or more name-shaped things in the money chapter and the tool replies
+with your sentence and **never calls the model**. It files nothing. The page
+adds, in the tool's voice, that it will not score a list, add to one, or say
+who on it is worth their time. A list of *roles* is not mistaken for a list of
+people - the harness checks both ways.
+
+**8. Institutions are different. DONE.** The engine is told it may name and
+discuss a foundation, trust, council or company, may ask what one publicly
+says it funds and whether it invites proposals or takes applications, and may
+file the answer. It still looks nothing up, because it has no way to.
+
+## The pieces and pricing
+
+**9. Size before price. DONE.** The piece sub-form now asks "How many do you
+serve at one time?" first, before where, in kind or purchase, and how much.
+The harness fails if the order is ever swapped back.
+
+**10. The neighbors. DONE**, as chapter 8, between the pieces and the clock.
+"Who near you already does part of this, and what happened to them?" with the
+help / compete / partner question in the note, and the line that a project
+drawing from a neighbor should say so before a donor works it out. It gets its
+own book page.
+
+**11. A model is borrowed for its size, never its name. DONE, prompt only.**
+Both the interview and the assembly instructions carry it. **This one is not
+code-enforced** and cannot easily be: there is no reliable way to tell "we
+want to be like the big teaching hospitals" from a legitimate mention. The
+size does survive in code, though - the "how many at once" column is captured
+per piece and printed in the ledger, so the scale is structural even when the
+sentence is not.
+
+**12. Will it ever cover its own costs. DONE.** A Yes / No / Not sure control
+on every piece. The ledger has a column for it, a "no" prints as **never pays
+for itself**, and a note under the table names those pieces and says it is a
+different ask from a building, needing funding that does not end.
+
+## The clock
+
+**13. Worked backward from the opening date. DONE.** The clock now asks "What
+year do the doors open?" as a field, then takes one line per year before it.
+**The years are counted back in code**, from the year they gave, so the
+arithmetic is never the model's. Verified: 2031 opening with four lines
+printed 2031, 2030, 2029, 2028, 2027. There is a second field for how long a
+precedent took, and it prints under the table when given.
+
+## Two things found on the way
+
+**A backtick inside the system prompt closed the template literal early.** The
+file looked right, every text check passed, and **the Lambda would have failed
+to load at all**. Nothing in the harness ran a parser. There is now a check
+that runs `node --check` over every shipped script; it is the first thing the
+harness does.
+
+**A false statement to the visitor.** On the name path the page showed "Your
+own words, filed as written" - the generic rail-fallback line - when in fact
+nothing had been filed. Fixed: a notice that means nothing was filed now
+always wins over that line.
+
+## Not done, as instructed
+
+The example book. Still hidden, still empty, nothing written into it.
+
+---
+
 # Addendum 1, item by item
 
 Written after the second pass, 29 Nov 2026. One line per item as asked:
