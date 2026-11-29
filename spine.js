@@ -329,6 +329,11 @@ export function payloadFrom(S, titleOverride) {
     title: String(titleOverride ?? S.title ?? "").trim(),
     coverLine: S.coverLine || "",
     project: mergedPassage(answers, "inkling"),
+    /* The two halves of chapter 2 kept apart as well as merged: the book
+       gives each its own page (fixes brief A2), and the merged form is what
+       the engine reads. */
+    inkling: answers.inkling?.passage || "",
+    precedent: answers.precedent?.passage || "",
     clock: answers.clock?.passage || "",
     clockYear: fields.clock?.year || "",
     clockPrecedent: fields.clock?.precedentTook || "",

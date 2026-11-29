@@ -380,10 +380,18 @@ a, button, input, textarea, select { transition: color var(--transition-interact
 .bk__bar-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
 .bk__deck { flex: 1; display: grid; place-items: center; padding: clamp(var(--space-4), 4vw, var(--space-10)) var(--space-4); }
-.page { width: min(100%, 44rem); aspect-ratio: 5 / 7; max-height: 78dvh; background: var(--color-surface-2);
+/* Addendum 4 item 1: NO PAGE MAY HIDE CONTENT.
+   The card had a fixed aspect ratio, a max height and overflow:hidden, so
+   the clock's last row and the closing lines of "About this book" were
+   simply cut off at the bottom edge. The shape is now a MINIMUM: a page
+   that needs more room grows, and nothing is clipped on screen or in
+   print. */
+.page { width: min(100%, 44rem); min-height: min(78dvh, calc(min(100%, 44rem) * 1.4));
+        background: var(--color-surface-2);
         border: 1px solid var(--color-border); border-radius: var(--radius-md);
         box-shadow: 0 18px 40px oklch(0.3 0.05 60 / 0.18); padding: clamp(var(--space-6), 4vw, var(--space-12));
-        display: flex; flex-direction: column; gap: var(--space-5); position: relative; overflow: hidden; }
+        display: flex; flex-direction: column; gap: var(--space-5); position: relative;
+        overflow: visible; }
 .page--turning { animation: pageturn 320ms cubic-bezier(.37,0,.63,1); transform-origin: left center; }
 @keyframes pageturn { from { transform: perspective(1400px) rotateY(-14deg); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .page--turning { animation: none; } }
@@ -416,10 +424,16 @@ a, button, input, textarea, select { transition: color var(--transition-interact
            padding: var(--space-5) var(--space-4) var(--space-10); }
 .bk__where { font-size: var(--text-sm); color: var(--color-text-muted); min-width: 8ch; text-align: center; }
 
-.ledger { width: 100%; border-collapse: collapse; font-family: var(--font-body); font-size: var(--text-sm); }
+/* Addendum 4 item 2: the table fits the card at every width. It was wider
+   than its page and clipped the last heading mid-word ("HOW MUC"). Fixed
+   layout makes every column share the width the card has; the headings wrap
+   instead of running off. */
+.ledger { width: 100%; table-layout: fixed; border-collapse: collapse;
+          font-family: var(--font-body); font-size: var(--text-sm); }
+.ledger th, .ledger td { overflow-wrap: anywhere; hyphens: auto; }
 .ledger th, .ledger td { text-align: left; padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); vertical-align: top; }
 .ledger th { font-size: var(--text-xs); letter-spacing: .1em; text-transform: uppercase; color: var(--color-text-muted); font-weight: 600; }
-.ledger td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ledger td.num { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ledger .tbp { color: var(--color-text-muted); font-style: italic; }
 
 .scaffold { font-family: var(--font-body); font-size: var(--text-sm); line-height: 1.6; }
@@ -466,3 +480,42 @@ a, button, input, textarea, select { transition: color var(--transition-interact
 .testbuild a { color: #e9a07b; text-underline-offset: 3px; }
 .has-testbuild .header { top: 34px; }
 @media print { .testbuild { display: none !important; } }
+
+/* The neighbours verdict, set as a line of its own rather than running on
+   as the paragraph's last sentence (fixes brief A6). */
+.verdict { margin-top: var(--space-4); padding-top: var(--space-3);
+           border-top: 1px solid var(--color-divider); font-family: var(--font-body);
+           font-size: var(--text-sm); }
+.verdict span { display: block; font-size: var(--text-xs); letter-spacing: .1em;
+                text-transform: uppercase; color: var(--color-text-muted);
+                margin-bottom: var(--space-1); }
+
+/* Addendum 4 item 2, at phone width: a five-column table cannot shrink, so
+   each row becomes label-and-value pairs rather than six-point type. */
+@media (max-width: 560px) {
+  .ledger, .ledger tbody, .ledger tr, .ledger td { display: block; width: 100%; }
+  .ledger thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ledger tr { border-bottom: 1px solid var(--color-divider); padding-block: var(--space-3); }
+  .ledger td { border: 0; padding: var(--space-1) 0; text-align: left !important; }
+  .ledger td::before { content: attr(data-label); display: block; font-size: var(--text-xs);
+                       letter-spacing: .1em; text-transform: uppercase;
+                       color: var(--color-text-muted); }
+}
+
+/* Print has the last word, so it comes last.
+   Addendum 4 item 1: nothing is clipped on paper either - the card's shape
+   is a minimum on screen and is dropped entirely here, and overflow stays
+   visible. Item 3 of the fixes: the stacked phone layout must not follow
+   the table onto a sheet, where there is room for columns. */
+@media print {
+  .page { overflow: visible !important; min-height: 0 !important; max-height: none !important; }
+  .page__body, .page__panel, .scaffold, .ledger { overflow: visible !important; }
+  .ledger { display: table !important; table-layout: fixed; width: 100%; }
+  .ledger thead { display: table-header-group !important; position: static !important;
+                  width: auto !important; height: auto !important; clip-path: none !important; }
+  .ledger tbody { display: table-row-group !important; }
+  .ledger tr { display: table-row !important; }
+  .ledger td { display: table-cell !important; }
+  .ledger td::before { content: none !important; }
+  .ledger tr { break-inside: avoid; page-break-inside: avoid; }
+}
