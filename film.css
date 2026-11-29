@@ -1,0 +1,128 @@
+/* The film.
+ *
+ * Ported from mon_frere_film_first_cut/index.html, which is the working
+ * model, onto the site's own tokens. The motion, the fade from the empty
+ * plate to the full one, the text cards and the scene bar are its; the
+ * colours and type are style.css's, so the film and the book look like one
+ * thing.
+ */
+
+.filmbody { background: var(--color-bg); }
+/* The whole film on one screen, without scrolling to reach the buttons.
+   The reference tied its width to the height left over, with the chrome's
+   height as a constant - but the caption is a sentence the team wrote, so
+   its height is not a constant, and a long one pushed the controls off.
+   A column that fills the viewport, with the picture taking what is left,
+   holds however long the sentence runs. */
+.film { padding-block: var(--space-5) var(--space-6);
+        max-width: 1040px; min-height: 100dvh;
+        display: flex; flex-direction: column; }
+.film__head { display: flex; align-items: baseline; justify-content: space-between;
+              gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.film__note { font-size: var(--text-xs); letter-spacing: .14em; text-transform: uppercase;
+              color: var(--color-primary); }
+
+/* --- the stage --- */
+.stage { position: relative; flex: 1 1 auto; min-height: 150px;
+         width: auto; align-self: center; max-width: 100%; aspect-ratio: 3 / 2;
+         background: var(--color-surface-2); border: 1px solid var(--color-border);
+         border-radius: var(--radius-md); overflow: hidden;
+         box-shadow: 0 10px 30px oklch(0.3 0.05 60 / 0.14); }
+.film__boot { position: absolute; inset: 0; display: grid; place-items: center;
+              color: var(--color-text-muted); font-family: var(--font-display);
+              font-size: var(--text-lg); padding: var(--space-6); text-align: center; }
+
+.scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1.3s ease;
+         pointer-events: none; }
+.scene.on { opacity: 1; }
+
+/* The drift. Origin and scale come from the scene's own `move`. */
+.kb { position: absolute; inset: 0; transform-origin: var(--ox, 50%) var(--oy, 50%);
+      will-change: transform; }
+.kb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+          display: block; }
+.kb img.p { opacity: 0; }
+.scene.on .kb { animation: kb calc(var(--dur, 11s) + 2.6s) linear both; }
+.scene.on .kb img.p { animation: arrive 2.6s ease 2.4s both; }
+.scene.solo.on .kb img.p { animation: none; opacity: 1; }
+@keyframes kb {
+  from { transform: scale(var(--s0, 1)) }
+  to   { transform: scale(var(--s1, 1.08)) }
+}
+@keyframes arrive { from { opacity: 0 } to { opacity: 1 } }
+
+/* --- text cards, and the still cards for the ledger and the clock --- */
+.scene.card { display: flex; flex-direction: column; align-items: center;
+              justify-content: center; text-align: center; padding: 6% 9%;
+              background: radial-gradient(120% 90% at 50% 40%, #fdf3df 0%, var(--color-surface-2) 55%, #f4dfb6 100%); }
+.scene.card .eyebrow { font-size: var(--text-xs); letter-spacing: .14em;
+                       text-transform: uppercase; color: var(--color-primary);
+                       margin-bottom: var(--space-5); }
+.scene.card h1 { font-family: var(--font-display); font-weight: 600;
+                 font-size: clamp(26px, 5vw, 54px); line-height: 1.05;
+                 margin-bottom: var(--space-5); text-wrap: balance; }
+.scene.card p { font-family: var(--font-display); font-size: clamp(15px, 2vw, 21px);
+                color: var(--color-text-muted); max-width: 34em; text-wrap: pretty; }
+.scene.card .q { font-family: var(--font-display); font-style: italic;
+                 font-size: clamp(20px, 3.6vw, 40px); line-height: 1.18;
+                 color: var(--color-ink); text-wrap: balance; }
+.scene.card > * { opacity: 0; transform: translateY(8px); }
+.scene.card.on > * { animation: rise 1.2s ease forwards; }
+.scene.card.on > *:nth-child(1) { animation-delay: .5s; }
+.scene.card.on > *:nth-child(2) { animation-delay: 1.1s; }
+.scene.card.on > *:nth-child(3) { animation-delay: 2.0s; }
+@keyframes rise { to { opacity: 1; transform: none } }
+
+/* A still card holds a table, and a table that drifts cannot be read. */
+.scene.still { overflow: auto; padding: clamp(var(--space-4), 3vw, var(--space-8));
+               background: var(--color-surface-2); }
+.scene.still h2 { font-family: var(--font-display); font-size: var(--text-lg);
+                  margin-bottom: var(--space-3); color: var(--color-ink); }
+.scene.still .ledger { font-size: var(--text-xs); }
+.scene.still .ledger th, .scene.still .ledger td { padding: var(--space-2) var(--space-2); }
+
+/* --- the caption under the stage --- */
+.cap { flex: 0 0 auto; min-height: 96px; max-height: 32dvh; overflow-y: auto;
+       padding-top: var(--space-4); }
+.cap__eyebrow { font-size: var(--text-xs); letter-spacing: .14em; text-transform: uppercase;
+                color: var(--color-primary); min-height: 1.2em; }
+.cap__line { font-family: var(--font-display); font-size: clamp(17px, 2.1vw, 24px);
+             line-height: 1.35; margin-top: var(--space-2); text-wrap: pretty;
+             opacity: 0; transition: opacity .9s ease; }
+.cap__line.on { opacity: 1; }
+.cap .page__marks { margin-top: var(--space-3); }
+
+/* --- controls --- */
+.film__bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center;
+             gap: var(--space-3); margin-top: var(--space-4); }
+.film__count { font-size: var(--text-sm); color: var(--color-text-muted); }
+.film__bar #to-book { margin-left: auto; }
+.film__dots { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-4); }
+.film__dots button { width: 26px; height: 6px; border-radius: 3px; border: 0;
+                     background: var(--color-border); cursor: pointer; padding: 0; }
+.film__dots button[aria-current="true"] { background: var(--color-primary); }
+.film__foot { flex: 0 0 auto; margin-top: var(--space-4); font-size: var(--text-xs);
+              color: var(--color-text-muted); }
+
+/* --- item 8: with reduced motion there is no drift and no fade, and the
+       person steps through by hand. --- */
+@media (prefers-reduced-motion: reduce) {
+  .scene { transition: none; }
+  .scene.on .kb,
+  .scene.on .kb img.p,
+  .scene.card.on > * { animation: none !important; }
+  .kb img.p { opacity: 1; }
+  .scene.card > * { opacity: 1; transform: none; }
+  .cap__line { transition: none; }
+}
+
+/* --- item 10: a phone. The caption must not push the controls off. --- */
+@media (max-width: 640px) {
+  .stage { aspect-ratio: 4 / 3; }
+  .cap { min-height: 0; max-height: 34vh; overflow-y: auto; }
+  .film__bar { position: sticky; bottom: 0; background: var(--color-bg);
+               padding-block: var(--space-3); border-top: 1px solid var(--color-divider); }
+  .film__bar #to-book { margin-left: 0; }
+}
+
+@media print { .filmbody { display: none; } }

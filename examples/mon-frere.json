@@ -134,5 +134,194 @@
   ],
   "cursor": "__done",
   "_clock_note": "The rows between today and 2035 are the 11/13 desk's draft, marked in the brief as Kathleen's to change.",
-  "_money_note": "The brief's money table is loaded once, in the money chapter. The scaffold reads it directly rather than asking for the same table twice. The brief lists two rows as \"An individual\"; the second is written \"Another individual\" so the scaffold does not merge two different people into one line."
+  "_money_note": "The brief's money table is loaded once, in the money chapter. The scaffold reads it directly rather than asking for the same table twice. The brief lists two rows as \"An individual\"; the second is written \"Another individual\" so the scaffold does not merge two different people into one line.",
+  "film": [
+    {
+      "label": "The student",
+      "full": "examples/mon-frere-film/img/p01.webp",
+      "empty": "examples/mon-frere-film/img/s01.webp",
+      "alt": "A young woman in a jacket stands on a village street at dusk, looking at a shuttered office with an empty sign bracket.",
+      "lines": [
+        "She grew up in a small town in the Hudson Valley and rode with the rescue squad through college.",
+        "She wants to be the family doctor her town lost when the last one retired."
+      ],
+      "marks": [
+        "composite"
+      ],
+      "move": {
+        "from": 1.02,
+        "to": 1.1,
+        "ox": "35%",
+        "oy": "45%"
+      }
+    },
+    {
+      "label": "The arithmetic",
+      "full": "examples/mon-frere-film/img/p02.webp",
+      "empty": "examples/mon-frere-film/img/s02.webp",
+      "alt": "Seen from behind, she writes columns of figures by the light of a small oil lamp, books stacked beside her.",
+      "lines": [
+        "In her second year she does the arithmetic: what she will owe, what a primary care doctor earns, how long that takes.",
+        "She chooses a specialty that pays."
+      ],
+      "marks": [
+        "composite"
+      ],
+      "move": {
+        "from": 1.1,
+        "to": 1.02,
+        "ox": "62%",
+        "oy": "55%"
+      }
+    },
+    {
+      "label": "The doctor who left",
+      "full": "examples/mon-frere-film/img/p03.webp",
+      "alt": "An empty examination room in daylight. A doctor's coat hangs on a hook and a stethoscope lies on the desk.",
+      "lines": [
+        "He loved his field and left it, because the fight to get paid for the work had crowded out the work."
+      ],
+      "marks": [
+        "composite"
+      ],
+      "move": {
+        "from": 1.0,
+        "to": 1.09,
+        "ox": "78%",
+        "oy": "40%"
+      }
+    },
+    {
+      "label": "The patient",
+      "full": "examples/mon-frere-film/img/p04.webp",
+      "empty": "examples/mon-frere-film/img/s04.webp",
+      "alt": "A heavy-set man in a work jacket asleep in an armchair, boots unlaced on the floor, a workbench behind him.",
+      "lines": [
+        "Jack is in his fifties and works with his hands.",
+        "He has been tired for fifteen years and thinks that is just what work is."
+      ],
+      "marks": [
+        "composite"
+      ],
+      "move": {
+        "from": 1.02,
+        "to": 1.11,
+        "ox": "45%",
+        "oy": "38%"
+      }
+    },
+    {
+      "label": "The neighbors",
+      "full": "examples/mon-frere-film/img/p09.webp",
+      "alt": "A hand-drawn valley with a river. Four small villages sit at the edges and one new building stands in the empty middle.",
+      "lines": [
+        "There are hospitals within reach and they are all a trek.",
+        "The large ones have the trauma surgeons, the stroke care and the intensive care, and we would send people to them: we will partner nearby for stroke care and ICU."
+      ],
+      "marks": [],
+      "move": {
+        "from": 1.0,
+        "to": 1.06,
+        "ox": "50%",
+        "oy": "48%"
+      }
+    },
+    {
+      "label": "The door",
+      "full": "examples/mon-frere-film/img/p05.webp",
+      "empty": "examples/mon-frere-film/img/s05.webp",
+      "alt": "Jack stands in an open doorway, one hand on the door, looking back as a woman inside comes toward him with a hand raised in greeting.",
+      "lines": [
+        "It's always a health crisis or a personal crisis.",
+        "He walks in, and thinks about walking back out, and then someone greets him, and is kind."
+      ],
+      "marks": [
+        "composite",
+        "imagining"
+      ],
+      "move": {
+        "from": 1.1,
+        "to": 1.02,
+        "ox": "40%",
+        "oy": "52%"
+      }
+    },
+    {
+      "label": "The window",
+      "full": "examples/mon-frere-film/img/p06.webp",
+      "empty": "examples/mon-frere-film/img/s06.webp",
+      "alt": "Jack and a woman sit across a table by a very large sunny window, two cups of coffee steaming between them.",
+      "lines": [
+        "And they start an intake process with a cup of coffee by the big window, and the sun and the warmth and the coffee brings back a bit of hope."
+      ],
+      "marks": [
+        "composite",
+        "imagining"
+      ],
+      "move": {
+        "from": 1.02,
+        "to": 1.1,
+        "ox": "55%",
+        "oy": "45%"
+      }
+    },
+    {
+      "label": "The teaching team",
+      "full": "examples/mon-frere-film/img/p07.webp",
+      "empty": "examples/mon-frere-film/img/s07.webp",
+      "alt": "Jack sits facing an older doctor seated at the same height. A younger doctor and two students with notebooks stand beside them.",
+      "lines": [
+        "A small teaching team comes in, and it is all above board.",
+        "Dr. Perkins is the doctor who left."
+      ],
+      "marks": [
+        "composite",
+        "imagining"
+      ],
+      "move": {
+        "from": 1.1,
+        "to": 1.02,
+        "ox": "50%",
+        "oy": "42%"
+      }
+    },
+    {
+      "label": "The place",
+      "full": "examples/mon-frere-film/img/p10.webp",
+      "alt": "Two modest buildings with lit windows among trees and open fields at sunset, butterflies in the foreground.",
+      "lines": [
+        "A medical school and a teaching hospital in a rural part of the Hudson Valley, where choosing primary care costs the student nothing."
+      ],
+      "marks": [
+        "imagining"
+      ],
+      "move": {
+        "from": 1.0,
+        "to": 1.07,
+        "ox": "50%",
+        "oy": "55%"
+      }
+    },
+    {
+      "label": "Ten years on",
+      "full": "examples/mon-frere-film/img/p08.webp",
+      "empty": "examples/mon-frere-film/img/s08.webp",
+      "alt": "Jack, lighter and upright, walks up a steep autumn hill path above a river valley with swallowtails around him.",
+      "lines": [
+        "He has lost his extra weight.",
+        "That knee replacement that was on his horizon 10 years ago is no longer."
+      ],
+      "marks": [
+        "composite",
+        "imagining"
+      ],
+      "move": {
+        "from": 1.08,
+        "to": 1.0,
+        "ox": "48%",
+        "oy": "40%"
+      }
+    }
+  ],
+  "_film_note": "The example ships its own plates and its own scene list, so it plays its own pictures through the same player every other book uses. Scene for scene with mon_frere_film_first_cut, the delivered reference, which is kept in examples/mon-frere-film/ for comparison. Plates by Perplexity, 29 November 2026."
 }

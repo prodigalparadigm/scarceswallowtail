@@ -22,7 +22,7 @@
   /* The example is the one project on this site that is NOT made up, so the
      banner must not say it is. Checked off the query, which is what puts the
      example on the page in the first place. */
-  var isExample = /[?&]example=/.test(location.search);
+  var isExample = /[?&]example=/.test(location.search) || /mon-frere/.test(location.pathname);
 
   var said = document.createElement("span");
   said.textContent = isExample

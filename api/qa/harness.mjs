@@ -16,6 +16,11 @@ import { dirname, join } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
+/* book.js was split: the page controller stayed, the pure builders moved to
+   bookpages.js so the film could use them without importing the page. A
+   check about a BUILDER reads both, because which file holds it is not what
+   the check is about. */
+const readBook = () => read("book.js") + "\n" + read("bookpages.js");
 
 let pass = 0, fail = 0;
 const results = [];
@@ -220,7 +225,7 @@ const spine = await import(join(ROOT, "spine.js"));
 
 /* -------------------------------------- 8. the book marks what it must mark */
 {
-  const bk = read("book.js");
+  const bk = readBook();
   ok("people pages carry the composite mark", /kind: "people"[\s\S]{0,170}marks: \["composite"\]/.test(bk));
   ok("place pages carry the imagining mark", /kind: "place"[\s\S]{0,200}"imagining"/.test(bk));
   ok("the ledger is built in code, not by the model",
@@ -441,9 +446,9 @@ const spine = await import(join(ROOT, "spine.js"));
   ok("her opening words are present byte for byte", sc.lede === VERBATIM,
     sc.lede ? "DRIFTED from the words she gave" : "missing");
   ok("the scaffold renders the quotation first",
-    /scaffold__lede/.test(read("book.js")) && /p\.lede \? /.test(read("book.js")));
+    /scaffold__lede/.test(readBook()) && /p\.lede \? /.test(readBook()));
   ok("nothing passes her quotation through the hyphens rail",
-    !/hyphens\(.*lede|lede.*hyphens\(/.test(read("book.js") + read("api/lambda/rails.mjs")));
+    !/hyphens\(.*lede|lede.*hyphens\(/.test(readBook() + read("api/lambda/rails.mjs")));
 
   /* Item 2: no sources, no lists, anywhere on that page. */
   const banned = /\bregister|\brolls?\b|membership list|database|prospect research|giving record|who they get photographed|wealth screen|donor list/i;
@@ -462,7 +467,7 @@ const spine = await import(join(ROOT, "spine.js"));
   /* Item 4: one honest sentence about the system, on the page. */
   ok("the page carries the sentence about introductions",
     /runs on introductions/.test(sc.systemNote || "") &&
-    /scaffold__system/.test(read("book.js")));
+    /scaffold__system/.test(readBook()));
 }
 
 /* --------------- 18. items 5-8: the money chapter keeps roles */
@@ -499,8 +504,8 @@ const spine = await import(join(ROOT, "spine.js"));
     asks && /advice, an introduction, or money/.test(asks.question));
   ok("it files into the money chapter", asks.filesInto === "money");
   ok("the ORDER is applied in code, not asked of the model",
-    /parseAsks/.test(read("book.js")) && /Ask for advice/.test(read("book.js")) &&
-    /Last, with the finished book/.test(read("book.js")));
+    /parseAsks/.test(readBook()) && /Ask for advice/.test(readBook()) &&
+    /Last, with the finished book/.test(readBook()));
 
   /* Item 7. */
   ok("a list of people is recognised",
@@ -536,7 +541,7 @@ const spine = await import(join(ROOT, "spine.js"));
   ok("it comes after the pieces and before the clock",
     spine.CHAPTERS.findIndex((c) => c.id === "neighbors") > spine.CHAPTERS.findIndex((c) => c.id === "piece") &&
     spine.CHAPTERS.findIndex((c) => c.id === "neighbors") < spine.CHAPTERS.findIndex((c) => c.id === "clock"));
-  ok("the book has a neighbors page", /kind: "neighbors"/.test(read("book.js")));
+  ok("the book has a neighbors page", /kind: "neighbors"/.test(readBook()));
 
   ok("a model is borrowed for its size, never its name",
     /BORROWED FOR ITS SIZE, NEVER ITS NAME/.test(read("api/lambda/engine.mjs")));
@@ -545,8 +550,8 @@ const spine = await import(join(ROOT, "spine.js"));
     f.includes("sustains") &&
     /Will this ever cover its own costs\?/.test(JSON.stringify(spine.byId("piece").fields)));
   ok("a piece that never does is flagged in the book",
-    /never pays for itself/.test(read("book.js")) &&
-    /different ask from a building/.test(read("book.js")));
+    /never pays for itself/.test(readBook()) &&
+    /different ask from a building/.test(readBook()));
 }
 
 /* --------------- 20. item 13: the clock, counted backwards */
@@ -558,8 +563,8 @@ const spine = await import(join(ROOT, "spine.js"));
   ok("it asks how long a precedent took",
     c.fields.some((x) => x.id === "precedentTook"));
   ok("the years are counted back in code, never by the model",
-    /function clockHtml/.test(read("book.js")) && /last - 1/.test(read("book.js")));
-  ok("the table is shown", /By the end of/.test(read("book.js")));
+    /function clockHtml/.test(readBook()) && /last - 1/.test(readBook()));
+  ok("the table is shown", /By the end of/.test(readBook()));
 }
 
 
@@ -567,7 +572,7 @@ const spine = await import(join(ROOT, "spine.js"));
 
 /* ------- 21. item 1: the donor's book and the team's scaffold are separate */
 {
-  const bk = read("book.js");
+  const bk = readBook();
   ok("there are two builders, not one", /function buildBook\(/.test(bk) && /function buildScaffold\(/.test(bk));
   ok("scaffold.html is its own route", existsSync(join(ROOT, "scaffold.html")));
   ok("the route is chosen by the document, not a query string",
@@ -604,7 +609,7 @@ const spine = await import(join(ROOT, "spine.js"));
 
 /* ------------------------------- 22. item 2: the title is not cut mid-word */
 {
-  const bk = read("book.js");
+  const bk = readBook();
   ok("no character-count truncation of the title", !/\.slice\(0, 70\)/.test(bk));
   ok("there is a titleFrom helper", /export function titleFrom/.test(bk));
   ok("the team can write their own title at binding",
@@ -698,7 +703,7 @@ const spine = await import(join(ROOT, "spine.js"));
 
 /* ----------------------------------- 24. item 4: one line per role */
 {
-  const bk = read("book.js");
+  const bk = readBook();
   ok("roles are merged rather than listed once per typed line", /const byRole = new Map\(\)/.test(bk));
   ok("a role with two asks shows both on one line", /, then \$\{esc\(rest\.map/.test(bk));
   ok("a role sits in the section of its earliest ask", /ORDER\.filter\(\(a\) => asks\.has\(a\)\)/.test(bk));
@@ -737,7 +742,7 @@ const spine = await import(join(ROOT, "spine.js"));
 
 /* ------------------------------------------------- 28. item 8: small copy */
 {
-  const bk = read("book.js");
+  const bk = readBook();
   ok("a value dropped mid-sentence is lower-cased", /function midSentence/.test(bk) &&
     /midSentence\(payload\.clockPrecedent\)/.test(bk));
   ok("the never-pays list is joined properly", /function joinList/.test(bk) &&
@@ -801,8 +806,10 @@ const spine = await import(join(ROOT, "spine.js"));
     ok("the example is a saved interview, not a hand-built book",
       !!ex.answers && !ex.book && !ex.people_pages);
     ok("the page binds it through the same code a visitor's answers take",
-      /payloadFrom\(saved\)/.test(read("book.js")) &&
-      /build\(offlineBook\(PAYLOAD\), PAYLOAD\)/.test(read("book.js")));
+      /payloadFrom\(saved\)/.test(read("load.js")) &&
+      /offlineBook\(p\)/.test(read("load.js")));
+    ok("the book, the scaffold and the film all use one loader",
+      ["book.js", "film.js"].every((f) => /from "\.\/load\.js"/.test(read(f))));
 
     /* The brief's rules, each one a check. */
     ok("no place smaller than the Hudson Valley",
@@ -837,13 +844,147 @@ const spine = await import(join(ROOT, "spine.js"));
 
   /* The binder must not drop anything: four protagonists must yield four or
      more pages, not three. This is what the old page cap got wrong. */
-  const bk = read("book.js");
+  const bk = readBook();
   ok("the offline binder no longer cuts a chapter at a page limit",
     !/caps\(t\)\.slice\(0, max\)/.test(bk) && /split\(\/\\n\\s\*\\n\//.test(bk));
   ok("a clock row may name its own year, so gaps are kept",
     /\^\(\\d\{4\}\)/.test(bk));
   ok("an ask line may name more than one ask", /A line may name more than one/.test(bk));
   ok("a lone capital I is not lower-cased mid-sentence", /a lone capital/.test(bk));
+}
+
+/* ---------------- the example's little film ---------------------------- */
+{
+  const dir = "examples/mon-frere-film";
+  const has = existsSync(join(ROOT, dir, "index.html"));
+  ok("the film is in the repo", has);
+  if (has) {
+    const f = read(dir + "/index.html");
+    /* It arrived as a first cut addressed to one person. */
+    ok("it no longer says it is for Kathleen's eyes", !/Kathleen's eyes/i.test(f));
+    ok("it is not indexed", /name="robots" content="noindex"/.test(f));
+    /* One font vendor on this site, not two. */
+    ok("no second font vendor", !/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(f));
+    ok("it uses the site's own vendor", /api\.fontshare\.com/.test(f));
+    ok("it carries the house banner and the beacon",
+      /testbuild\.js/.test(f) && /\/look\?p=/.test(f));
+    /* The example's own rules apply to the film too. */
+    ok("no place smaller than the Hudson Valley in the film",
+      !/Millbrook|Hexham|Dutchess|Ulster|Rhinebeck|Poughkeepsie/i.test(f) && /Hudson Valley/.test(f));
+    ok("no funder named in the film", !/Foundation\b/.test(f));
+    ok("hyphens, never em dashes", !/[—–]/.test(f));
+    ok("it carries the composite and imagining marks per scene",
+      /var C='composite', I='imagining'/.test(f));
+    ok("every picture it uses is present",
+      [...f.matchAll(/src="(img\/[^"]+)"/g)].every((m) => existsSync(join(ROOT, dir, m[1]))));
+  }
+  /* Superseded by the film brief, stage 1 item 1: every bound book plays as
+     a film, so the link is no longer example-only. */
+  ok("the banner tells the truth on the film's pages too",
+    /mon-frere\/\.test\(location\.pathname\)/.test(read("testbuild.js")));
+  ok("the front page offers the film", /film\.html\?example=mon-frere/.test(read("index.html")));
+  ok("the delivered reference is kept, but is not what the site links to",
+    existsSync(join(ROOT, "examples/mon-frere-film/index.html")) &&
+    !/href="examples\/mon-frere-film\//.test(read("index.html")));
+}
+
+/* =============== the film, stage 1 ==================================== */
+const scenes = await import(join(ROOT, "scenes.js"));
+{
+  /* Check 1: a book with no drawn plates still plays. */
+  ok("every chapter has a house engraving to fall back on",
+    ["people", "place", "ending", "neighbors", "ledger", "clock"]
+      .every((k) => scenes.HOUSE_PLATES[k] &&
+        existsSync(join(ROOT, scenes.HOUSE_PLATES[k]))));
+  ok("there is a film route", existsSync(join(ROOT, "film.html")) && existsSync(join(ROOT, "film.js")));
+  ok("every bound book offers it", /id="to-film-gen"/.test(read("book.html")) &&
+    /film\.html" \+ location\.search/.test(readBook()));
+
+  /* Check 2: nothing from the money chapter or the team page can reach it. */
+  const fj = read("film.js"), sj = read("scenes.js");
+  ok("the film is built from the donor's book only",
+    /buildBook/.test(fj) && !/buildScaffold/.test(fj));
+  ok("no money or asks chapter is a caption source",
+    !/"money"/.test(sj) && !/"asks"/.test(sj));
+  ok("the scaffold's own text never reaches the film",
+    !/SCAFFOLD_BASE|scaffold_items/.test(fj + sj));
+
+  /* Check 3: every caption line is verbatim. Proved, not eyeballed. */
+  const passage = "She arrives tired. Her child is in treatment. Nobody has told them where to go.";
+  ok("a sentence from the passage passes the check",
+    scenes.isVerbatim("Her child is in treatment.", passage));
+  ok("a sentence that was never written fails it",
+    !scenes.isVerbatim("She waits in the car park.", passage));
+  ok("a shortened sentence fails it",
+    !scenes.isVerbatim("Her child is in treatment today.", passage));
+  ok("sentences() keeps whole sentences",
+    JSON.stringify(scenes.sentences(passage)) ===
+      JSON.stringify(["She arrives tired.", "Her child is in treatment.", "Nobody has told them where to go."]));
+
+  const pages = [
+    { kind: "cover", title: "T", marks: [] },
+    { kind: "people", title: "The people", marks: ["composite"] },
+    { kind: "place", title: "A day there", marks: ["composite", "imagining"] },
+    { kind: "ledger", title: "The pieces", marks: ["estimate"] },
+    { kind: "clock", title: "The clock", marks: [] },
+    { kind: "notes", title: "N", marks: [] },
+    { kind: "colophon", title: "C", marks: [] },
+  ];
+  const payload = { passages: [
+    { id: "people", text: passage },
+    { id: "place", text: "They arrive on a Friday. The beds are made up." } ] };
+  const built = scenes.scenesFrom(pages, payload);
+  ok("the cover, the notes and the colophon are not scenes",
+    !built.some((s) => ["cover", "notes", "colophon"].includes(s.kind)));
+  ok("every built caption is verbatim in its own passage",
+    built.every((s) => (s.lines || []).every((l) =>
+      scenes.isVerbatim(l, payload.passages.find((p) => p.id === s.kind)?.text || ""))));
+  ok("the marks travel with the scenes",
+    built.find((s) => s.kind === "place").marks.join() === "composite,imagining");
+
+  /* Check 6: the ledger and the clock are still, and everything else drifts. */
+  ok("the ledger and the clock are still cards",
+    built.filter((s) => ["ledger", "clock"].includes(s.kind)).every((s) => s.still && !s.move));
+  const moving = built.filter((s) => s.move);
+  ok("two scenes running together never drift the same way",
+    moving.every((s, i) => i === 0 || (s.move.from > s.move.to) !== (moving[i - 1].move.from > moving[i - 1].move.to)));
+
+  /* Check 5: reduced motion. */
+  const css = read("film.css");
+  ok("with reduced motion nothing drifts and nothing fades",
+    /prefers-reduced-motion: reduce/.test(css) && /animation: none !important/.test(css));
+  const bootBody = fj.slice(fj.indexOf("async function boot()"));
+  ok("it never starts by itself: boot shows a scene, it does not play one",
+    /show\(0\);/.test(bootBody) && !/\bplay\(\);/.test(bootBody));
+  ok("reduced motion steps by hand", /if \(reduce\) \{ step\(1\); return; \}/.test(fj));
+
+  /* Check 9 and item 8. */
+  ok("it closes on her line",
+    scenes.CLOSING_LINE === "Before you ask people for money, you have to have the complete story." &&
+    /CLOSING_LINE/.test(fj));
+  ok("space and the arrow keys work", /ArrowRight/.test(fj) && /ArrowLeft/.test(fj) && /e\.key === " "/.test(fj));
+  ok("every picture carries a description", /alt="\$\{esc\(s\.alt \|\| s\.label/.test(fj));
+
+  /* Check 10: a phone. */
+  ok("the controls stay reachable on a phone",
+    /@media \(max-width: 640px\)/.test(css) && /position: sticky/.test(css));
+
+  /* Check 4: the example plays its own plates, scene for scene. */
+  const ex = JSON.parse(read("examples/mon-frere.json"));
+  ok("the example ships a scene list", Array.isArray(ex.film) && ex.film.length === 10);
+  ok("its plates are all present",
+    ex.film.every((s) => existsSync(join(ROOT, s.full)) &&
+      (!s.empty || existsSync(join(ROOT, s.empty)))));
+  const said = Object.values(ex.answers).map((a) => a.passage).join("\n");
+  const notVerbatim = ex.film.flatMap((s) => s.lines).filter((l) => !scenes.isVerbatim(l, said));
+  ok("every caption in the example is verbatim in her own passages",
+    notVerbatim.length === 0, notVerbatim.slice(0, 2).join(" | "));
+  ok("the example's scenes carry their marks",
+    ex.film.filter((s) => (s.marks || []).includes("imagining")).length >= 4);
+  ok("the delivered reference is kept for comparison",
+    existsSync(join(ROOT, "examples/mon-frere-film/index.html")));
+  ok("one player, not two: the example goes through the same film route",
+    /payload\.film\?\.length/.test(sj));
 }
 
 /* --------------------------------------------------------------- report */
