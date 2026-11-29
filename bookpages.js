@@ -11,6 +11,8 @@ import { TO_BE_PRICED, WHERE_TO_LOOK, SCAFFOLD_BASE } from "./spine.js";
 
 const PLATE = {
   cover: "assets/hero.webp",
+  inkling: "assets/lifecycle.webp",
+  precedent: "assets/flyer.webp",
   people: "assets/migration.webp",
   place: "assets/hero.webp",
   ending: "assets/psyche.webp",
@@ -53,12 +55,17 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
    so rather than rounding a sentence into a number. */
 const hasFigure = (s) => /\d/.test(String(s || ""));
 
+/* Fixes brief A7. There is a market figure for land, for a building and for
+   a wage. There is no market figure for an endowment or a residency
+   programme, and printing one invites a team to go looking for a number
+   that does not exist. Where there is nowhere to look, the book says "to be
+   priced" and stops. */
 function whereToLook(name) {
   const n = String(name || "").toLowerCase();
   if (/\bland|acre|site|lot|parcel|property\b/.test(n)) return WHERE_TO_LOOK.land;
-  if (/\bbuild|construct|renovat|fit.?out|architect\b/.test(n)) return WHERE_TO_LOOK.construction;
+  if (/\bbuild|construct|renovat|fit.?out|architect|hospital|school|clinic|office|ward\b/.test(n)) return WHERE_TO_LOOK.construction;
   if (/\bstaff|salar|wage|nurse|hire|payroll|personnel|faculty|teacher|tutor|doctor|clinician|warden|caretaker\b/.test(n)) return WHERE_TO_LOOK.staffing;
-  return WHERE_TO_LOOK.other;
+  return null;
 }
 
 /* ------------------------------------------------------------ the pages
@@ -82,6 +89,22 @@ export function buildBook(book, payload) {
   const pages = [];
   const P = (o) => pages.push(o);
 
+  /* Fixes brief A5: one picture per CHAPTER OPENING, not one per page.
+     Twenty pages of the same three butterflies reads as filler. */
+  const opened = new Set();
+  const plateFor = (kind) => {
+    if (opened.has(kind)) return null;
+    opened.add(kind);
+    return PLATE[kind] || null;
+  };
+
+  const run = (list, kind, kicker, marks) => {
+    for (const p of list || []) {
+      P({ kind, kicker, title: p.title, body: p.captions,
+          plate: plateFor(kind), marks });
+    }
+  };
+
   P({
     kind: "cover",
     kicker: "Scarce Swallowtail",
@@ -91,15 +114,14 @@ export function buildBook(book, payload) {
     marks: [],
   });
 
-  for (const p of book.people_pages || []) {
-    P({ kind: "people", kicker: "The people it serves", title: p.title, body: p.captions, plate: PLATE.people, marks: ["composite"] });
-  }
-  for (const p of book.place_pages || []) {
-    P({ kind: "place", kicker: "A day in the finished place", title: p.title, body: p.captions, plate: PLATE.place, marks: ["composite", "imagining"] });
-  }
-  for (const p of book.ending_pages || []) {
-    P({ kind: "ending", kicker: "The better ending", title: p.title, body: p.captions, plate: PLATE.ending, marks: ["composite", "imagining"] });
-  }
+  /* Fixes brief A2, the most important on the list: the reader was never
+     told what the project is. The book went cover to people. */
+  run(book.inkling_pages, "inkling", "The project", []);
+  run(book.precedent_pages, "precedent", "Has someone already done it", []);
+
+  run(book.people_pages, "people", "The people it serves", ["composite"]);
+  run(book.place_pages, "place", "A day in the finished place", ["composite", "imagining"]);
+  run(book.ending_pages, "ending", "The better ending", ["composite", "imagining"]);
 
   if (payload.neighbors) {
     P({ kind: "neighbors", kicker: "Who else is nearby", title: "The neighbors",
@@ -121,7 +143,6 @@ export function buildBook(book, payload) {
   return pages;
 }
 
-/* The team's document. Never reachable from a print of the book. */
 export function buildScaffold(book, payload) {
   const pages = [];
   const P = (o) => pages.push(o);
@@ -253,13 +274,15 @@ function ledgerHtml(pieces) {
     const known = hasFigure(p.amount);
     const no = /^no$/i.test(String(p.sustains || "").trim());
     return `<tr>
-      <td>${esc(p.name)}${p.where ? `<br><em style="color:var(--color-text-muted);font-size:var(--text-xs)">${esc(p.where)}</em>` : ""}</td>
-      <td>${esc(p.size || "")}</td>
-      <td>${esc(p.mode || "")}</td>
-      <td>${no ? '<span class="tbp">never pays for itself</span>' : esc(p.sustains || "")}</td>
-      <td class="num">${known
+      <td data-label="Piece">${esc(p.name)}${p.where ? `<br><em style="color:var(--color-text-muted);font-size:var(--text-xs)">${esc(p.where)}</em>` : ""}</td>
+      <td data-label="How many at once">${esc(p.size || "")}</td>
+      <td data-label="In kind or purchase">${esc(p.mode || "")}</td>
+      <td data-label="Covers its costs">${no ? '<span class="tbp">never pays for itself</span>' : esc(p.sustains || "")}</td>
+      <td class="num" data-label="How much">${known
         ? esc(p.amount)
-        : `<span class="tbp">${esc(TO_BE_PRICED)}</span><br><em style="font-size:var(--text-xs)">${esc(whereToLook(p.name))}</em>`}</td>
+        : (() => { const w = whereToLook(p.name);
+            return `<span class="tbp">${w ? esc(TO_BE_PRICED) : "to be priced"}</span>` +
+                   (w ? `<br><em style="font-size:var(--text-xs)">${esc(w)}</em>` : ""); })()}</td>
     </tr>`;
   }).join("");
 
@@ -365,7 +388,18 @@ export function pageHtml(p, payload) {
       marksHtml(p.marks);
   }
 
-  const body = (p.body || []).filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join("");
+  let body = (p.body || []).filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join("");
+
+  /* Fixes brief A6. The team answers "help, compete, or need as a partner"
+     in the same box as the rest, and it was running on as the paragraph's
+     last sentence. It is a verdict, so it is set as one. */
+  if (p.kind === "neighbors") {
+    body = body.replace(
+      /<p>([^<]*?)(Help, compete,? or need as a partner:?\s*)([^<]*)<\/p>/i,
+      (m, before, label, verdict) =>
+        (before.trim() ? `<p>${before.trim()}</p>` : "") +
+        `<p class="verdict"><span>Help, compete, or need as a partner</span>${esc(verdict.trim().replace(/\.$/, ""))}</p>`);
+  }
   const panel = p.plate
     ? `<div class="page__panel"><img src="${p.plate}" alt="" loading="lazy"></div>`
     : `<div class="page__panel"><p class="page__panel-note">No picture is drawn for this page in this version of the tool.</p></div>`;
@@ -373,42 +407,108 @@ export function pageHtml(p, payload) {
   return head + `<div class="page__body">${body}</div>` + panel + marksHtml(p.marks);
 }
 
+/* Sentences, for a binder that must not cut one in half.
+ *
+ * Fixes brief A1. The old splitter broke on any period followed by a space,
+ * so a page ended "Hi I'm Dr." and the next began "Perkins, and this is Dr.
+ * Guest". A period after an abbreviation or an initial is not the end of a
+ * sentence, and a period inside a quotation does not end one either until
+ * the quotation closes.
+ */
+const ABBREV = /\b(Dr|Mr|Mrs|Ms|Messrs|St|Prof|Rev|Sr|Jr|vs|etc|e\.g|i\.e|[A-Z])$/;
+
+export function splitSentences(text) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  if (!t) return [];
+  const CLOSERS = "”\"')]";
+  const out = [];
+  let start = 0, quote = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === "“") { quote++; continue; }
+    if (c === "”") { quote = Math.max(0, quote - 1); continue; }
+    if (c === '"') { quote = quote ? 0 : 1; continue; }
+    if (!".!?".includes(c)) continue;
+
+    /* A closing quote or bracket rides along with the stop: `..." That` ends
+       a sentence even though the stop itself sat inside the quotation. */
+    let j = i + 1, closed = false;
+    while (j < t.length && CLOSERS.includes(t[j])) {
+      if (t[j] === "”" || t[j] === '"') closed = true;
+      j++;
+    }
+    if (quote && !closed) continue;                    // still inside a quotation
+    if (j < t.length && t[j] !== " ") continue;        // "3.5", "e.g.x"
+    if (ABBREV.test(t.slice(start, i))) continue;      // Dr. Mr. J.
+    if (closed) quote = 0;
+    out.push(t.slice(start, j).trim());
+    start = j;
+  }
+  const tail = t.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
+}
+
+/* About as much as a page holds before it has to run on. Measured against
+   the card, not guessed: the page is a 5:7 card at readable type. */
+const PAGE_CHARS = 520;
+
+/* Fixes brief A3 and A4: one page per PASSAGE, not per two sentences, and a
+ * person gets their own page with their own heading.
+ *
+ * A passage may name its own pages with a "## Heading" line. Where it does,
+ * each heading is a page. Where it does not, the whole passage is one page,
+ * and only runs on to a second when it is genuinely too long for the card -
+ * and then it carries the same heading with "continued".
+ */
+export function pageify(text, title) {
+  const raw = String(text || "").trim();
+  if (!raw) return [];
+
+  const sections = [];
+  let cur = { heading: title, paras: [] };
+  for (const block of raw.split(/\n\s*\n/)) {
+    const b = block.trim();
+    if (!b) continue;
+    const h = b.match(/^##\s+(.+)$/m);
+    if (h && /^##\s/.test(b)) {
+      if (cur.paras.length) sections.push(cur);
+      cur = { heading: h[1].trim(), paras: [] };
+      const rest = b.replace(/^##\s+.+$/m, "").trim();
+      if (rest) cur.paras.push(rest);
+      continue;
+    }
+    cur.paras.push(b);
+  }
+  if (cur.paras.length) sections.push(cur);
+
+  const pages = [];
+  for (const sec of sections) {
+    let run = [], len = 0, first = true;
+    const flush = () => {
+      if (!run.length) return;
+      pages.push({
+        title: first ? (sec.heading || "") : `${sec.heading || ""} continued`.trim(),
+        captions: run.slice(),
+      });
+      first = false; run = []; len = 0;
+    };
+    for (const para of sec.paras) {
+      if (len && len + para.length > PAGE_CHARS) flush();
+      run.push(para); len += para.length;
+    }
+    flush();
+  }
+  return pages;
+}
+
 export function offlineBook(payload) {
   const find = (id) => payload.passages?.find((p) => p.id === id)?.text || "";
-
-  /* Sentences, grouped in pairs, which is about one beat. */
-  const caps = (t) => {
-    const s = String(t).split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
-    const out = [];
-    for (let i = 0; i < s.length; i += 2) out.push(s.slice(i, i + 2).join(" "));
-    return out.length ? out : [String(t).trim()];
-  };
-
-  /* A page per PARAGRAPH, and nothing dropped.
-   *
-   * This used to take sentence-pairs and cut the list at a page limit, which
-   * meant a team who wrote four protagonists got three and never found out.
-   * A binder that silently loses a chapter is worse than no binder: the whole
-   * promise of the thing is that the book is what they said.
-   *
-   * So paragraphs become pages, a long paragraph runs on to as many pages as
-   * it needs, and only the first page of a chapter carries its title. */
-  const pageify = (t, title) => {
-    const paras = String(t).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
-    const pages = [];
-    for (const para of (paras.length ? paras : [String(t)])) {
-      const beats = caps(para);
-      for (let i = 0; i < beats.length; i += 2) {
-        pages.push({ title: "", captions: beats.slice(i, i + 2) });
-      }
-    }
-    if (pages.length) pages[0].title = title;
-    return pages;
-  };
-
   return {
     title: payload.title || titleFrom(find("inkling") || "The project"),
     cover_line: payload.coverLine || "Told end to end, before anybody was asked for money.",
+    inkling_pages: pageify(payload.inkling || find("inkling"), "The project"),
+    precedent_pages: pageify(payload.precedent || "", "Has someone already done it"),
     people_pages: pageify(find("people"), "The people"),
     place_pages: pageify(find("place"), "A day there"),
     ending_pages: pageify(find("ending"), "The better ending"),
