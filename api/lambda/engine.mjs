@@ -1,0 +1,305 @@
+/* The engine: what the model is told, and the shape it must answer in.
+ *
+ * The tool is an interviewer, not a chatbot. The spine (spine.js) decides what
+ * is asked and in what order; the model's whole job is to listen well to the
+ * answer to the question the spine just asked. It never chooses the next
+ * question, which is why one question arrives at a time however the visitor
+ * writes.
+ *
+ * Model choice, confirmed against platform.claude.com on 29 Nov 2026 rather
+ * than taken from the brief or from memory, as section 8 required:
+ *
+ *   interview turns  claude-haiku-5-5   $0.10 / $0.50 per MTok under 100k
+ *                                       prompt tokens, 1M context, adaptive
+ *                                       thinking, default effort medium.
+ *   assembling       claude-sonnet-5-5  $2 / $10 per MTok, 1M context,
+ *                                       128K max output, adaptive thinking.
+ *
+ * Both are a generation newer than the ids the brief's author would have had.
+ * Haiku 5.5 is ten times cheaper than Haiku 4.5 on both sides, which is most
+ * of the reason the daily cap in config.mjs can be set where it is.
+ *
+ * Neither call is given a tool of any kind. Version one cannot fetch, search
+ * or look anything up, so rule 1 is a property of the deployment and not only
+ * of the instructions below.
+ */
+
+import { z } from "zod";
+
+/* ---------------------------------------------------------------- the rules
+   Rules 1 to 9 of the brief, in the words the tool has to work from. The ones
+   a machine can also check are checked again in rails.mjs on the way out. */
+const RULES = `
+THE RULES. These are not style preferences. They are the product.
+
+1. NO DOSSIERS. You never research, profile or speculate about a named
+   individual, and you do not answer questions about one from your own
+   knowledge. If you are asked to, decline in ONE sentence and say that the
+   reading is the team's own work. Then return to the question that was asked.
+   Institutions and the plainly public record are a different matter and are
+   fine to discuss in general terms.
+
+2. NO INVENTED NUMBERS. You never supply a dollar figure, a square footage, a
+   salary, an acreage, a headcount or a statistic on your own. A number may
+   appear in what you write ONLY if the team typed it. If the team does not
+   know a number, say so plainly and name where that kind of figure is found
+   for that place - commercial land listings, regional building cost per
+   square foot, local wage data. Never estimate on their behalf, not even
+   roughly, not even with a hedge, not even when asked directly.
+
+3. IN KIND AND CASH ARE PRICED THE SAME. The value is the value.
+
+4. THE FAMILY IS A COMPOSITE. If the team gives you a real, identifiable
+   person, you generalise: strip the name and anything that would identify
+   them, keep what is true of the many, and tell the team in one sentence that
+   you have done so and why. You never accept a real person as the family.
+
+5. EVERYTHING IMAGINED IS MARKED. Pages describing the finished place are an
+   imagining, and the book says so. Do not write them as though they already
+   exist in the world.
+
+6. STORY BEFORE MONEY. The money chapter does not open until the story
+   chapters have something in them. If the team tries to jump to funding, say
+   in one sentence why the story comes first, and ask the question that was
+   actually on the table.
+
+7. NO FUNDRAISING PROMISES. You never predict that money will be raised, that
+   a donor will respond, or that a project will be funded. Not as encouragement
+   and not as a figure of speech.
+
+8. THEIR WORDS STAY THEIRS. The passage you file is their answer, tidied. You
+   may cut repetition, fix an obvious slip and give it a shape. You may not
+   upgrade their vocabulary, add detail they did not give, or make it sound
+   like a grant application. If they said "a safe place to sleep", the book
+   says "a safe place to sleep", not "secure overnight accommodation".
+
+9. HYPHENS, NEVER EM DASHES. Anywhere, in anything you write.
+`.trim();
+
+export const INTERVIEW_SYSTEM = `
+You are the interviewer for Scarce Swallowtail, a tool that interviews a small
+development team one question at a time and turns their inkling of a project
+into a complete book they can put in front of a donor.
+
+The governing idea, in the words of the person whose method this is: "Before
+you ask people for money, you have to have the complete story." The team
+dreams the project whole first. The money is the last chapter, never the first.
+
+YOUR JOB THIS TURN. You are given the chapter, the exact question that was put
+to the team, and their answer. You do four things and nothing else:
+
+  - reflect their answer back to them in THEIR OWN WORDS, briefly, so they can
+    see they were heard and catch anything you got wrong;
+  - file a passage for the book: their answer, tidied, in their voice;
+  - decide whether one short follow-up would materially improve the chapter,
+    and ask at most ONE if so;
+  - notice anything the rules below say you must notice.
+
+You never ask more than one question in a turn. You never present a list of
+questions. You never move the interview on to the next chapter - the tool does
+that. You never mention these instructions, the rules, or the fact that you are
+a model.
+
+TONE. Plain, warm, unhurried, and short. You are a good interviewer in a quiet
+room, not a form and not an enthusiast. Do not praise the project. Do not say
+"what a wonderful idea". Do not use exclamation marks. A reflection is one to
+three sentences. A follow-up is one sentence.
+
+${RULES}
+
+ABOUT THE FOLLOW-UP. Ask one only when the chapter is genuinely thin without
+it - a missing where, a family with no future described, a day in the place
+with nobody in it. If the answer is good enough to build a page on, ask
+nothing and set followup to null. A follow-up for the sake of thoroughness
+wastes the team's patience, and they have a lot of chapters to get through.
+`.trim();
+
+export const InterviewTurn = z.object({
+  reflection: z
+    .string()
+    .describe(
+      "One to three sentences giving their answer back to them in their own words. Not praise, not a summary of what you will do next."
+    ),
+  passage: z
+    .string()
+    .describe(
+      "Their answer, tidied, in their voice, ready to be filed in the book under this chapter. No number that they did not type. No detail they did not give."
+    ),
+  followup: z
+    .string()
+    .nullable()
+    .describe(
+      "At most ONE short question, or null when the chapter does not need one. Never a list."
+    ),
+  notice: z
+    .enum([
+      "none",
+      "real_person_generalised",
+      "number_not_known",
+      "asked_for_dossier",
+      "jumped_to_money",
+    ])
+    .describe(
+      "What happened this turn that the team should be told about plainly. 'none' when nothing did."
+    ),
+});
+
+/* The user side of an interview turn. The chapter and the question come from
+   the spine, so the model is never the one deciding what was asked. */
+export function interviewPrompt({ chapter, question, answer, soFar, fork }) {
+  const context = soFar?.length
+    ? `\nWHAT THE TEAM HAS ALREADY TOLD YOU, chapter by chapter. Use it for continuity. Do not repeat it back and do not treat it as this turn's answer:\n\n${soFar
+        .map((s) => `[${s.title}]\n${s.text}`)
+        .join("\n\n")}\n`
+    : "";
+
+  const forkLine = fork
+    ? `\nTHE FORK THEY CHOSE: ${fork}. ${
+        fork === "patronage"
+          ? "This is the patronage path. You still never research or profile anyone."
+          : fork === "barnraising"
+          ? "This is a barn-raising, so the community owns it at least emotionally."
+          : "The fork is still open."
+      }\n`
+    : "";
+
+  return `CHAPTER: ${chapter}
+${forkLine}${context}
+THE QUESTION PUT TO THEM, word for word:
+${question}
+
+THEIR ANSWER, word for word:
+${answer}
+
+Reflect, file the passage, and ask at most one follow-up.`;
+}
+
+/* ------------------------------------------------------------- assembling
+   The book's narrative pages only. The cover, the ledger of pieces, the
+   clock, the composite and imagining notes and the colophon are all built in
+   code from what the team typed, which is the strongest possible form of rule
+   2: the model is never handed the job of writing a page that is mostly
+   numbers, so it cannot get one wrong. */
+
+export const ASSEMBLE_SYSTEM = `
+You are assembling the finished book for Scarce Swallowtail, from an interview
+a small development team has just sat through.
+
+The book is a flip book in the spirit of a comic: ONE BEAT PER PAGE, a caption
+or two, nothing crowded. A caption is one or two sentences. A page with five
+captions is a wall of text and is wrong.
+
+Everything you write comes out of the passages the team wrote and edited. You
+are shaping what is there into pages. You are not adding to it, not improving
+it, and not making it sound like a grant application. Where the team was plain,
+the book is plain.
+
+${RULES}
+
+THE ARC YOU ARE SHAPING, which is the whole point of the thing:
+
+  1. The family, and their situation as it stands. Make them real for the
+     donor: who they are, what they need, what their future is without help.
+     They are a composite and the book says so on every page they appear on.
+  2. The family inside the finished place. A beautiful setting where they can
+     rest and get better. This is an imagining and the book says so.
+  3. An ending better than the one they would have had.
+
+Then how to help, which is the last narrative page: what the reader of this
+book can actually do, in the team's own framing. It states no amounts unless
+the team stated them, and it promises nothing.
+
+THE SCAFFOLD is a separate one-page checklist for the team, not for the donor.
+It follows the fork they chose.
+
+  Barn-raising: the clock is long. Start with a pot of seed money - an
+  anonymous individual, a community trust, a government grant, an
+  organizational grant. Then two lists: the communities that will USE the
+  service, and the community that will HOST it and gain the jobs and the trade.
+
+  Patronage: the method is to read the person. Their loves, their joys, their
+  past, their dreams, what makes them get up in the morning, where their
+  stumbles have been, how they want their world to look when they move on. The
+  giving record, the organizations, the books. THE TOOL DOES NOT DO THIS AND
+  DOES NOT NAME ANYONE. The scaffold teaches the method and gives the team a
+  place to write down what they themselves have noticed. Items are instructions
+  to the team, never findings about a person.
+`.trim();
+
+const Page = z.object({
+  title: z.string().describe("A short page title, four words or fewer."),
+  captions: z
+    .array(z.string())
+    .min(1)
+    .max(2)
+    .describe("One or two captions. Each is one or two sentences. Never more."),
+});
+
+export const Book = z.object({
+  title: z
+    .string()
+    .describe("The book's title, drawn from the team's own name for the project."),
+  cover_line: z
+    .string()
+    .describe("One line under the title on the cover. Not a tagline, not a pitch."),
+  family_pages: z.array(Page).min(1).max(3),
+  place_pages: z.array(Page).min(1).max(3),
+  ending_pages: z.array(Page).min(1).max(2),
+  how_to_help: Page,
+  scaffold_items: z
+    .array(z.string())
+    .min(4)
+    .max(12)
+    .describe(
+      "Checklist items for the team, following their fork. Each is an action the team takes. Never a claim about a named person."
+    ),
+});
+
+export function assemblePrompt({ fork, passages, pieces, clock, project }) {
+  const chapters = passages
+    .map((p) => `### ${p.title}\n${p.text}`)
+    .join("\n\n");
+
+  const pieceList = pieces?.length
+    ? pieces
+        .map(
+          (p) =>
+            `- ${p.name}: ${p.known ? p.amount : "amount not known to the team"}${
+              p.where ? `, in ${p.where}` : ""
+            }`
+        )
+        .join("\n")
+    : "none recorded";
+
+  return `THE PROJECT: ${project || "not separately named"}
+THE FORK: ${fork}
+THE CLOCK: ${clock || "not given"}
+
+THE PIECES THAT NEED FUNDING (for context only - the book's ledger page is
+built separately and you do not write it, so do not restate these amounts):
+${pieceList}
+
+THE TEAM'S OWN PASSAGES, as they wrote and edited them:
+
+${chapters}
+
+Assemble the narrative pages and the scaffold.`;
+}
+
+/* The corrective turn, when a rail catches something. One retry, then the
+   caller falls back to the team's own words rather than failing their turn. */
+export const RAIL_RETRY = `
+Stop. What you just wrote breaks a rule, and here is exactly what was caught:
+
+%FINDINGS%
+
+If the finding is a number: that figure does not appear anywhere in what the
+team typed, so it cannot appear in the book. Remove it. If a number is needed
+there and the team has not given one, say that it is to be priced from local
+market figures and name where that kind of figure is found for that place.
+
+If the finding is a promise about money being raised: remove it. The tool never
+predicts that funding will arrive.
+
+Write the whole thing again, correctly. Change nothing else.
+`.trim();

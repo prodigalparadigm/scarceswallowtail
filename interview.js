@@ -1,0 +1,500 @@
+/* The interview.
+ *
+ * The spine decides the order. This file moves through it, keeps the state in
+ * the visitor's own browser, and talks to the engine one turn at a time.
+ *
+ * WHERE THEIR WORDS GO, as the page promises: nothing is stored on a server.
+ * The whole interview lives in localStorage, wrapped in try/catch because a
+ * private window or blocked site data makes it throw, and a thrown storage
+ * call must never cost someone their answer. Every turn is posted to the
+ * engine and not kept there.
+ */
+
+import { CHAPTERS, WELCOME, STORY_CHAPTERS, byId, DOSSIER_DECLINE, dossierAsk } from "./spine.js";
+
+const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
+const OFFLINE = !API;
+const KEY = "swallowtail.interview.v1";
+const DONE = "__done";   // the cursor value that means the interview is finished
+
+/* ------------------------------------------------------------- the state */
+const blank = () => ({
+  v: 1,
+  started: new Date().toISOString(),
+  fork: null,
+  answers: {},     // chapterId -> { answer, passage }
+  pieces: [],      // { name, mode, amount, where, tax, size }
+  pieceIdx: 0,
+  cursor: null,    // chapterId we are on, null = welcome
+});
+
+let S = load() || blank();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    return o && o.v === 1 ? o : null;
+  } catch { return null; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* nothing to do */ }
+}
+
+/* --------------------------------------------------------------- the dom */
+const $ = (id) => document.getElementById(id);
+const views = { welcome: $("welcome"), turn: $("turn"), done: $("done") };
+function show(which) {
+  for (const [k, el] of Object.entries(views)) el.hidden = k !== which;
+}
+
+/* ------------------------------------------------------------ the order
+   The piece loop is the only place the spine expands: chapter 7 becomes one
+   step per piece the team listed. Everything else is one step per chapter. */
+function steps() {
+  const out = [];
+  for (const c of CHAPTERS) {
+    if (c.id === "piece") {
+      for (let i = 0; i < S.pieces.length; i++) out.push({ id: "piece", pieceIdx: i });
+    } else {
+      out.push({ id: c.id });
+    }
+  }
+  return out;
+}
+function stepIndex() {
+  const all = steps();
+  if (!S.cursor) return -1;
+  const i = all.findIndex((s) =>
+    s.id === S.cursor && (s.id !== "piece" || s.pieceIdx === S.pieceIdx));
+  return i;
+}
+
+function answerKey(step) {
+  return step.id === "piece" ? `piece:${step.pieceIdx}` : step.id;
+}
+
+function storyDone() {
+  return STORY_CHAPTERS.filter((id) => (S.answers[id]?.passage || "").trim()).length;
+}
+
+/* ---------------------------------------------------------- the question */
+function questionFor(step) {
+  const c = byId(step.id);
+  if (step.id === "money") {
+    const v = c.variants[S.fork || "unsure"] || c.variants.unsure;
+    return { ...c, ...v };
+  }
+  if (step.id === "piece") {
+    const p = S.pieces[step.pieceIdx];
+    return { ...c, question: `Tell me about: ${p.name}`, placeholder: "Anything else about this piece, in your own words." };
+  }
+  return c;
+}
+
+function render() {
+  renderToc();
+  /* "__done" is the end of the interview, not an unknown chapter. Without this
+     a visitor who finished, closed the tab and came back was shown the welcome
+     screen and a Start button, which reads as though their work was gone. */
+  if (S.cursor === DONE) { show("done"); renderDone(); return; }
+  const i = stepIndex();
+  if (i < 0) { show("welcome"); return; }
+  const all = steps();
+  if (i >= all.length) { show("done"); renderDone(); return; }
+
+  const step = all[i];
+  const q = questionFor(step);
+  show("turn");
+
+  $("t-chapter").textContent =
+    step.id === "piece"
+      ? `Chapter ${q.n} - piece ${step.pieceIdx + 1} of ${S.pieces.length}`
+      : `Chapter ${q.n} - ${q.title}`;
+  $("t-question").textContent = q.question;
+  $("t-note").textContent = q.note || "";
+
+  /* the fork's three buttons */
+  const fork = $("t-fork");
+  fork.hidden = step.id !== "fork";
+  if (step.id === "fork") {
+    for (const b of fork.querySelectorAll("button")) {
+      b.setAttribute("aria-pressed", String(S.fork === b.dataset.fork));
+      b.classList.toggle("btn--light", S.fork === b.dataset.fork);
+    }
+  }
+
+  /* the per-piece sub-form */
+  const fields = $("t-fields");
+  fields.hidden = step.id !== "piece";
+  if (step.id === "piece") {
+    const p = S.pieces[step.pieceIdx];
+    fields.innerHTML = byId("piece").fields.map((f) => `
+      <div class="iv__passage">
+        <label for="pf-${f.id}">${esc(f.label)}</label>
+        <textarea id="pf-${f.id}" rows="1" data-pf="${f.id}"
+          placeholder="${esc(f.placeholder)}" style="min-height:48px;font-family:var(--font-body)">${esc(p[f.id] || "")}</textarea>
+      </div>`).join("");
+    for (const t of fields.querySelectorAll("[data-pf]")) {
+      t.addEventListener("input", () => {
+        S.pieces[step.pieceIdx][t.dataset.pf] = t.value;
+        save();
+      });
+    }
+  }
+
+  const prev = S.answers[answerKey(step)];
+  const input = $("t-input");
+  input.placeholder = q.placeholder || "";
+  input.value = prev?.answer || "";
+  $("t-count").textContent = "";
+  $("t-status").textContent = "";
+
+  $("t-passage").closest(".iv__passage").hidden = false;
+  if (prev?.passage) {
+    $("t-reflection").textContent = prev.reflection || "";
+    $("t-passage").value = prev.passage;
+    $("t-reflect").hidden = false;
+    flag(prev.notice, prev.railFallback);
+  } else {
+    $("t-reflect").hidden = true;
+  }
+  input.focus();
+}
+
+function renderDone() {
+  const n = Object.values(S.answers).filter((a) => (a.passage || "").trim()).length;
+  $("done-note").textContent =
+    `${n} chapters filed, ${S.pieces.length} ${S.pieces.length === 1 ? "piece" : "pieces"} priced. ` +
+    "Binding reads the whole thing once and lays it out as a flip book with a one-page scaffold behind it. " +
+    (OFFLINE
+      ? "The engine is not wired up, so the book will be built from your own words exactly as you wrote them."
+      : "It takes under a minute.");
+}
+
+function renderToc() {
+  const ol = $("toc");
+  const i = stepIndex();
+  const all = steps();
+  const cur = i >= 0 && i < all.length ? all[i] : null;
+  const gated = storyDone() < 3;
+
+  ol.innerHTML = CHAPTERS.map((c) => {
+    const isPiece = c.id === "piece";
+    const text = isPiece
+      ? S.pieces.map((p) => p.name).filter(Boolean).join(", ")
+      : (S.answers[c.id]?.passage || "");
+    const filed = isPiece
+      ? S.pieces.length > 0 && S.pieces.every((_, k) => S.answers[`piece:${k}`]?.passage)
+      : !!text.trim();
+    let state = filed ? "done" : "todo";
+    if (cur && cur.id === c.id) state = "now";
+    if (c.id === "money" && gated && state !== "now") state = "locked";
+    return `<li data-state="${state}">
+      <button type="button" data-goto="${c.id}" ${state === "locked" ? "disabled" : ""}>
+        <span class="toc__n">${c.n}</span>
+        <span>${esc(c.title)}${text.trim() ? `<span class="toc__text">${esc(clip(text, 110))}</span>` : ""}</span>
+      </button></li>`;
+  }).join("");
+
+  for (const b of ol.querySelectorAll("[data-goto]")) {
+    b.addEventListener("click", () => {
+      S.cursor = b.dataset.goto;
+      if (S.cursor === "piece") S.pieceIdx = 0;
+      save(); render();
+    });
+  }
+
+  const n = Object.values(S.answers).filter((a) => (a.passage || "").trim()).length;
+  $("side-sub").textContent = n ? `${n} filed. Every passage is editable.` : "Nothing filed yet.";
+  $("gate-note").textContent = gated
+    ? "The money chapter opens once the project, the family and the place have something in them. Before you ask people for money, you have to have the complete story."
+    : "";
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const clip = (s, n) => (s.length > n ? s.slice(0, n).trimEnd() + "..." : s);
+
+function flag(notice, fallback) {
+  const el = $("t-flag");
+  const msgs = {
+    real_person_generalised: "<strong>Made into a composite.</strong> What you wrote described someone real closely enough to identify them, so it has been generalised. Every page the family appears on carries a composite mark.",
+    number_not_known: `<strong>No number invented.</strong> The book will print "to be priced from local market figures" here, and the scaffold will tell you where that figure is found for your place.`,
+    asked_for_dossier: `<strong>Not this tool's job.</strong> ${DOSSIER_DECLINE}`,
+    jumped_to_money: "<strong>Story first.</strong> The money chapter is still ahead. It reads very differently once the rest of the book stands up.",
+  };
+  const m = fallback
+    ? `<strong>Your own words, filed as written.</strong> The tool's draft put in a figure you had not given, so it was thrown away rather than let a number into the book that did not come from you.`
+    : msgs[notice];
+  el.hidden = !m;
+  el.innerHTML = m || "";
+}
+
+/* ----------------------------------------------------------- the engine */
+async function post(route, body) {
+  const r = await fetch(`${API}/${route}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  let j = {};
+  try { j = await r.json(); } catch { /* an empty body is still an answer */ }
+  if (!r.ok) throw Object.assign(new Error(j.error || String(r.status)), { body: j, status: r.status });
+  return j;
+}
+
+async function sendTurn(step, answer) {
+  const q = questionFor(step);
+
+  /* Rule 1 runs here as well as in the engine. Offline there IS no engine, so
+     without this the one request the tool must always refuse would be filed
+     like any other answer. */
+  if (dossierAsk(answer)) {
+    return {
+      reflection: DOSSIER_DECLINE,
+      passage: "",
+      followup: q.question,
+      notice: "asked_for_dossier",
+    };
+  }
+
+  /* Offline: file their words verbatim. No reflection is better than a faked
+     one, and the page says which it is. */
+  if (OFFLINE) {
+    await new Promise((r) => setTimeout(r, 180));
+    return {
+      reflection: "The engine is not wired up on this build, so your answer has been filed exactly as you wrote it.",
+      passage: answer.trim(),
+      followup: null,
+      notice: "none",
+    };
+  }
+
+  const soFar = CHAPTERS
+    .filter((c) => c.id !== step.id && S.answers[c.id]?.passage)
+    .map((c) => ({ id: c.id, title: c.bookTitle || c.title, text: S.answers[c.id].passage }));
+
+  return post("turn", {
+    chapter: step.id,
+    question: q.question,
+    answer,
+    soFar,
+    fork: S.fork,
+  });
+}
+
+/* ------------------------------------------------------------- the wiring */
+$("welcome-points").innerHTML =
+  `<p>${esc(WELCOME.lede)}</p><ul style="margin-top:var(--space-4);padding-left:1.1rem;display:flex;flex-direction:column;gap:var(--space-2)">` +
+  WELCOME.points.map((p) => `<li>${esc(p)}</li>`).join("") + "</ul>";
+
+$("begin").addEventListener("click", () => {
+  S.cursor = CHAPTERS[0].id;
+  save(); render();
+});
+
+$("resume").addEventListener("click", () => { render(); });
+
+for (const b of $("t-fork").querySelectorAll("button")) {
+  b.addEventListener("click", () => {
+    S.fork = b.dataset.fork;
+    save(); render();
+  });
+}
+
+$("t-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const all = steps();
+  const step = all[stepIndex()];
+  if (!step) return;
+  const q = questionFor(step);
+  const answer = $("t-input").value.trim();
+  const status = $("t-status");
+
+  if (step.id === "fork" && !S.fork) {
+    status.dataset.state = "error";
+    status.textContent = "Choose one of the three above first. Not sure yet is a real answer.";
+    return;
+  }
+  if (answer.length < (q.minChars || 1)) {
+    status.dataset.state = "error";
+    status.textContent = `A little more than that. About ${q.minChars || 1} characters is the minimum here.`;
+    return;
+  }
+
+  $("t-send").disabled = true;
+  status.dataset.state = "";
+  status.textContent = OFFLINE ? "Filing..." : "Listening...";
+
+  try {
+    const turn = await sendTurn(step, answer);
+
+    /* Chapter 6 turns the list into the pieces loop. Done here rather than in
+       the engine because it is bookkeeping, not judgement. */
+    if (step.id === "pieces") {
+      const names = answer.split(/\r?\n|;/).map((s) => s.replace(/^[\s\-•*\d.)]+/, "").trim()).filter(Boolean);
+      const existing = new Map(S.pieces.map((p) => [p.name, p]));
+      S.pieces = names.slice(0, 20).map((n) => existing.get(n) || { name: n });
+    }
+
+    /* A declined turn files NOTHING. The tool just said it does not do that,
+       so writing the request into the book as a passage would be the tool
+       doing it anyway, one layer down. The question stays on the table and
+       whatever was filed before is left alone. */
+    const declined = turn.notice === "asked_for_dossier";
+    if (!declined) {
+      S.answers[answerKey(step)] = {
+        answer,
+        passage: turn.passage || answer,
+        reflection: turn.reflection || "",
+        notice: turn.notice || "none",
+        railFallback: !!turn.railFallback,
+      };
+      save();
+    }
+
+    $("t-reflection").textContent = turn.reflection || "";
+    $("t-passage").value = declined ? (S.answers[answerKey(step)]?.passage || "") : S.answers[answerKey(step)].passage;
+    $("t-passage").closest(".iv__passage").hidden = declined;
+    $("t-reflect").hidden = false;
+    flag(turn.notice, turn.railFallback);
+    status.textContent = turn.followup ? `One more: ${turn.followup}` : "";
+    renderToc();
+    if (declined) $("t-input").select(); else $("t-passage").focus();
+  } catch (err) {
+    status.dataset.state = "error";
+    status.textContent = err.body?.message || "That did not go through. Your answer is still in the box - try again.";
+  } finally {
+    $("t-send").disabled = false;
+  }
+});
+
+$("t-passage").addEventListener("input", () => {
+  const step = steps()[stepIndex()];
+  if (!step) return;
+  const a = S.answers[answerKey(step)];
+  if (a) { a.passage = $("t-passage").value; save(); renderToc(); }
+});
+
+$("t-next").addEventListener("click", () => {
+  const all = steps();
+  const i = stepIndex();
+  const next = all[i + 1];
+  if (!next) { S.cursor = DONE; save(); show("done"); renderDone(); renderToc(); return; }
+  S.cursor = next.id;
+  S.pieceIdx = next.pieceIdx || 0;
+  save(); render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+$("t-redo").addEventListener("click", () => {
+  $("t-reflect").hidden = true;
+  $("t-input").focus();
+});
+
+$("t-skip").addEventListener("click", () => {
+  const all = steps();
+  const next = all[stepIndex() + 1];
+  if (!next) { S.cursor = DONE; save(); show("done"); renderDone(); return; }
+  S.cursor = next.id; S.pieceIdx = next.pieceIdx || 0;
+  save(); render();
+});
+
+$("back-edit").addEventListener("click", () => {
+  S.cursor = CHAPTERS[0].id; save(); render();
+});
+
+/* ------------------------------------------------------------- binding */
+$("bind").addEventListener("click", async () => {
+  const status = $("done-status");
+  const passages = CHAPTERS
+    .filter((c) => c.id !== "piece" && S.answers[c.id]?.passage?.trim())
+    .map((c) => ({ id: c.id, title: c.bookTitle || c.title, text: S.answers[c.id].passage }));
+
+  if (passages.length < 3) {
+    status.dataset.state = "error";
+    status.textContent = "There is not enough of the story yet. Fill in the project, the family and the place at least.";
+    return;
+  }
+
+  const payload = {
+    fork: S.fork || "unsure",
+    project: S.answers.inkling?.passage || "",
+    clock: S.answers.clock?.passage || "",
+    passages,
+    pieces: S.pieces.map((p, k) => ({
+      name: p.name,
+      mode: p.mode || "",
+      amount: p.amount || "",
+      where: p.where || "",
+      tax: p.tax || "",
+      size: p.size || "",
+      note: S.answers[`piece:${k}`]?.passage || "",
+    })),
+  };
+
+  try { sessionStorage.setItem("swallowtail.book.payload", JSON.stringify(payload)); } catch {}
+
+  if (OFFLINE) {
+    status.textContent = "Binding from your own words...";
+    location.href = "book.html?offline=1";
+    return;
+  }
+
+  $("bind").disabled = true;
+  status.dataset.state = "";
+  status.textContent = "Reading the whole thing...";
+  try {
+    const { id } = await post("assemble", payload);
+    location.href = `book.html?id=${encodeURIComponent(id)}`;
+  } catch (err) {
+    status.dataset.state = "error";
+    status.textContent = err.body?.message || "The binding did not start. Try again shortly.";
+    $("bind").disabled = false;
+  }
+});
+
+/* ------------------------------------------------- export, import, erase */
+$("export").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `scarce-swallowtail-interview-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+$("import").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  try {
+    const o = JSON.parse(await f.text());
+    if (!o || o.v !== 1 || typeof o.answers !== "object") throw new Error("shape");
+    S = { ...blank(), ...o };
+    save(); render();
+  } catch {
+    alert("That file is not a Scarce Swallowtail interview.");
+  } finally {
+    e.target.value = "";
+  }
+});
+
+$("wipe").addEventListener("click", () => {
+  /* Named before it happens, and it is only ever this browser. */
+  const n = Object.values(S.answers).filter((a) => (a.passage || "").trim()).length;
+  if (!confirm(
+    `This erases the whole interview from this browser: ${n} filed ${n === 1 ? "chapter" : "chapters"}` +
+    `${S.pieces.length ? ` and ${S.pieces.length} pieces` : ""}. It cannot be undone, and there is no copy anywhere else. ` +
+    `Export to a file first if you might want it back.`
+  )) return;
+  try { localStorage.removeItem(KEY); } catch {}
+  S = blank();
+  save(); render();
+});
+
+/* ------------------------------------------------------------- start up */
+$("engine-state").textContent = OFFLINE ? "engine not wired up - your words, filed as written" : "";
+if (S.cursor) $("resume").hidden = false;
+render();
