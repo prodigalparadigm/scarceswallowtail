@@ -12,7 +12,7 @@
 
 import { CHAPTERS, TOC_CHAPTERS, WELCOME, STORY_CHAPTERS, byId, mergedPassage,
          DOSSIER_DECLINE, dossierAsk, ROLES_ONLY, LIST_REPLY,
-         personNames, looksLikeNameList } from "./spine.js";
+         personNames, looksLikeNameList, payloadFrom } from "./spine.js";
 
 const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
 const OFFLINE = !API;
@@ -574,28 +574,7 @@ $("bind").addEventListener("click", async () => {
     return;
   }
 
-  const payload = {
-    fork: S.fork || "unsure",
-    title: ($("bk-title")?.value || S.title || "").trim(),
-    project: mergedPassage(S.answers, "inkling"),
-    clock: S.answers.clock?.passage || "",
-    /* The clock's sub-form, so book.js can count the years back itself. */
-    clockYear: S.fields.clock?.year || "",
-    clockPrecedent: S.fields.clock?.precedentTook || "",
-    neighbors: S.answers.neighbors?.passage || "",
-    asks: S.answers.asks?.passage || "",
-    passages,
-    pieces: S.pieces.map((p, k) => ({
-      name: p.name,
-      mode: p.mode || "",
-      amount: p.amount || "",
-      where: p.where || "",
-      tax: p.tax || "",
-      size: p.size || "",
-      sustains: p.sustains || "",
-      note: S.answers[`piece:${k}`]?.passage || "",
-    })),
-  };
+  const payload = payloadFrom(S, $("bk-title")?.value || S.title || "");
 
   try { sessionStorage.setItem("swallowtail.book.payload", JSON.stringify(payload)); } catch {}
 

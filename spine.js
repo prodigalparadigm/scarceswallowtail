@@ -308,6 +308,47 @@ export function mergedPassage(answers, chapterId) {
   return parts.filter((t) => (t || "").trim()).join("\n\n");
 }
 
+/* ---------------------------------------------------- binding a payload
+ * What the binder sends, and what the book is built from. ONE function, so
+ * that a saved interview and the worked example go through exactly the same
+ * door. The example on this site is a real interview loaded as a fixture and
+ * bound by this code; if it had its own path it would stop being evidence of
+ * what the tool makes and become an advertisement.
+ */
+export function payloadFrom(S, titleOverride) {
+  const answers = S.answers || {};
+  const fields = S.fields || {};
+  const pieces = S.pieces || [];
+
+  const passages = TOC_CHAPTERS
+    .filter((c) => c.id !== "piece" && mergedPassage(answers, c.id).trim())
+    .map((c) => ({ id: c.id, title: c.bookTitle || c.title, text: mergedPassage(answers, c.id) }));
+
+  return {
+    fork: S.fork || "unsure",
+    title: String(titleOverride ?? S.title ?? "").trim(),
+    coverLine: S.coverLine || "",
+    project: mergedPassage(answers, "inkling"),
+    clock: answers.clock?.passage || "",
+    clockYear: fields.clock?.year || "",
+    clockPrecedent: fields.clock?.precedentTook || "",
+    neighbors: answers.neighbors?.passage || "",
+    money: answers.money?.passage || "",
+    asks: answers.asks?.passage || "",
+    passages,
+    pieces: pieces.map((p, k) => ({
+      name: p.name,
+      mode: p.mode || "",
+      amount: p.amount || "",
+      where: p.where || "",
+      tax: p.tax || "",
+      size: p.size || "",
+      sustains: p.sustains || "",
+      note: answers[`piece:${k}`]?.passage || "",
+    })),
+  };
+}
+
 export const byId = (id) => CHAPTERS.find((c) => c.id === id);
 
 

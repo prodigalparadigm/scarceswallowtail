@@ -1,0 +1,138 @@
+{
+  "_what_this_is": "A saved interview, in exactly the shape the tool writes to a browser. It is loaded and bound by the same code a visitor's answers go through - payloadFrom, offlineBook, buildBook - so what it shows is what the tool makes, not a prettier thing built by hand. Source: claude/code_brief_scarce_swallowtail_example_book_mon_frere_2026-11-29.md. Nothing here comes from the longer interview record.",
+  "_rules_kept": [
+    "No place smaller than the Hudson Valley. No town, no county, no road, no site.",
+    "No person named except the three invented doctors, Jack, and Alice Walton as the named model.",
+    "No neighbouring hospital named or described closely enough to identify.",
+    "No funder named. The money chapter is roles only.",
+    "No figure that is not in the brief. Every price is to be priced.",
+    "Hyphens, never em dashes."
+  ],
+  "v": 1,
+  "started": "2026-11-29T16:20:00.000Z",
+  "fork": "patronage",
+  "title": "Mon Frere Medical School and Teaching Hospital",
+  "coverLine": "An example. This is a real project in its first draft, told by the person who is building it. The people in it are composites.",
+  "pieceIdx": 0,
+  "fields": {
+    "clock": {
+      "year": "2035",
+      "precedentTook": "I do not know yet. I am going to ask them."
+    }
+  },
+  "answers": {
+    "fork": {
+      "passage": "This is a medieval prince thing. With a barn-raising's stake for the place it is built in: the community where it is housed will enjoy the economic benefit of having a thing to support and staff."
+    },
+    "inkling": {
+      "passage": "A medical school and a teaching hospital in a rural part of the Hudson Valley, where choosing primary care costs the student nothing.\n\nAccess to preventive medicine should be a human right - and not only because it is a respectful way to treat everyone, but because it makes good economic sense.\n\nIt makes no sense to make primary care a DUMB choice for people who want to go into medicine."
+    },
+    "precedent": {
+      "passage": "Alice Walton built a medical school in Arkansas. One tried and true method of doing these moonshot projects is to figure out if it exists and then take inspiration (re: copy) what others have successfully done. In fact, if you can, see if they, the successful ones, will help you with yours.\n\nWhere this one is different: we need a teaching hospital. That is actually the huge selling point. Hospitals are economic engines for a region."
+    },
+    "people": {
+      "passage": "She grew up in a small town in the Hudson Valley and rode with the rescue squad through college. She wants to be the family doctor her town lost when the last one retired. She gets into medical school. In her second year she does the arithmetic: what she will owe, what a primary care doctor earns, how long that takes. She chooses a specialty that pays. She is good at it, and she has made her peace with it. Her town still has no doctor.\n\nHe loved his field and left it, because the fight to get paid for the work had crowded out the work.\n\nJack is in his fifties and works with his hands. Nobody ever taught him how to eat, and there was never the time or the money to learn. He sleeps badly and carries his stress in his body. None of it has a name yet, so none of it gets treated. He has been tired for fifteen years and thinks that is just what work is. There's a cascade effect - boom, now you have diabetes, and stroke risk, and vascular dementia.\n\nA social worker and an intake specialist who is trained to listen for patterns of living that medicine and wrap around services can solve. Trained to be non-judgemental. To feel like a community member. To be empathetic, not sympathetic."
+    },
+    "place": {
+      "passage": "It's always a health crisis or a personal crisis. Something horrible has happened. He walks in, and thinks about walking back out, and then someone greets him, and is kind. And they start an intake process with a cup of coffee by the big window, and the sun and the warmth and the coffee brings back a bit of hope.\n\nA small teaching team comes in, and it is all above board. Hi I'm Dr. Perkins, and this is Dr. Guest, our resident, and these are two of our medical students. We are here to take you into our practice, get you the immediate help you need, and start planning for your medical future that will be healthier and brighter now that you are our patient.\n\nDr. Perkins is the doctor who left. He is back because here he practices and teaches, and he is not fighting to get paid alone. Dr. Guest is the student. This time the arithmetic came out differently, because choosing primary care cost her nothing."
+    },
+    "ending": {
+      "passage": "Our patient, Jack, has been treated for low cost by this hospital for 10 years now. He has lost his extra weight. He knows his genetically associated health risks - we all have them - and he is planning for them. He's still working and he's been promoted twice, in part because, as he says, intellectually, I feel like I'm in my 20s, my brain is really clicking now. He still doesn't exercise as regularly as he should but there's only so much time in the day. That knee replacement that was on his horizon 10 years ago is no longer.\n\nHow does he know all this - cause Dr. Guest spends an hour with him, every 6 mos, and he considers her a friend, which is a nice change from how he used to view medicine. He's a walking advertisement for this hospital. His family and coworkers noticed the change before he did and asked what he was doing differently."
+    },
+    "pieces": {
+      "passage": "The land\nThe medical school\nThe teaching hospital\nThe residency program\nThe front door: social workers and wraparound services\nVillage clinics\nMedical office buildings\nAn endowment for obstetrics"
+    },
+    "piece:0": {
+      "passage": "It has to be a purchase in these here hills. Priced at the aggregate of commercial prices in the chosen location, gift or purchase, since the value is the value."
+    },
+    "piece:2": {
+      "passage": "Not a trauma 1 center - not at first, maybe we grow into that. A regional hospital whose mission is to get you up and running or off to a partner."
+    },
+    "neighbors": {
+      "passage": "There are hospitals within reach and they are all a trek. The large ones have the trauma surgeons, the stroke care and the intensive care, and we would send people to them: we will partner nearby for stroke care and ICU. A small one nearby has fought to keep delivering babies. Some of our births would come from there, and we should say that out loud before anyone asks.\n\nHelp, compete, or need as a partner: need as a partner."
+    },
+    "clock": {
+      "passage": "2034 - The school is accredited to recruit and the first class is chosen\n2033 - Ground is broken on both buildings\n2031 - The school is founded and its dean is hired\n2029 - The land is bought and the state has been asked for permission to build the hospital\n2028 - The book is finished, the champion is found, and the seed money is in"
+    },
+    "money": {
+      "passage": "A local family foundation - participation but not ownership\nA friend with standing - advice and introductions\nA family - money\nAn individual - money\nAnother individual - advice and introductions"
+    }
+  },
+  "pieces": [
+    {
+      "name": "The land",
+      "size": "300 acres",
+      "where": "A rural part of the Hudson Valley",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "No"
+    },
+    {
+      "name": "The medical school",
+      "size": "One class to start",
+      "where": "On the land",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "No"
+    },
+    {
+      "name": "The teaching hospital",
+      "size": "A small regional hospital, on purpose",
+      "where": "On the land",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "Yes"
+    },
+    {
+      "name": "The residency program",
+      "size": "One resident and two students at a bedside",
+      "where": "In the hospital",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "No"
+    },
+    {
+      "name": "The front door",
+      "size": "One person with time for a cup of coffee",
+      "where": "In the hospital",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "No"
+    },
+    {
+      "name": "Village clinics",
+      "size": "An hour with each patient, every six months",
+      "where": "In the villages around it",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "Yes"
+    },
+    {
+      "name": "Medical office buildings",
+      "size": "The rest of the 300 acres, with a comfortable cushion for a pastoral setting",
+      "where": "On the land",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "Yes"
+    },
+    {
+      "name": "An endowment for obstetrics",
+      "size": "Surgeons and anesthesia staffed around the clock",
+      "where": "In the hospital",
+      "mode": "Purchase",
+      "amount": "",
+      "tax": "",
+      "sustains": "No"
+    }
+  ],
+  "cursor": "__done",
+  "_clock_note": "The rows between today and 2035 are the 11/13 desk's draft, marked in the brief as Kathleen's to change.",
+  "_money_note": "The brief's money table is loaded once, in the money chapter. The scaffold reads it directly rather than asking for the same table twice. The brief lists two rows as \"An individual\"; the second is written \"Another individual\" so the scaffold does not merge two different people into one line."
+}

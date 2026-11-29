@@ -19,8 +19,15 @@
   bar.className = "testbuild";
   bar.setAttribute("role", "note");
 
+  /* The example is the one project on this site that is NOT made up, so the
+     banner must not say it is. Checked off the query, which is what puts the
+     example on the page in the first place. */
+  var isExample = /[?&]example=/.test(location.search);
+
   var said = document.createElement("span");
-  said.textContent = "Test build. Nothing here is live, and the project in it is made up.";
+  said.textContent = isExample
+    ? "Test build. This example is a real project in draft."
+    : "Test build. Nothing here is live, and the project in it is made up.";
   bar.appendChild(said);
 
   if (cfg.notes) {

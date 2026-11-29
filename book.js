@@ -12,7 +12,7 @@
  * is Kathleen's to decide (brief section 13).
  */
 
-import { TO_BE_PRICED, WHERE_TO_LOOK, SCAFFOLD_BASE } from "./spine.js";
+import { TO_BE_PRICED, WHERE_TO_LOOK, SCAFFOLD_BASE, payloadFrom } from "./spine.js";
 
 const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
 const params = new URLSearchParams(location.search);
@@ -47,6 +47,7 @@ function midSentence(v) {
   if (!t) return t;
   if (/^[A-Z]{2,}/.test(t)) return t;                 // ACRONYM
   if (/^[A-Z][a-z]+\s+[A-Z]/.test(t)) return t;       // Looks Like A Name
+  if (/^[A-Z](\s|$|')/.test(t)) return t;             // a lone capital: "I do not know yet"
   return t[0].toLowerCase() + t.slice(1);
 }
 
@@ -138,7 +139,10 @@ function buildScaffold(book, payload) {
   const pages = [];
   const P = (o) => pages.push(o);
 
-  const asks = parseAsks(payload.asks);
+  /* The money chapter is already a list of "role - what you would ask of
+     them", so a team that answered it has said this once. Falling back to it
+     means they are not asked to type the same table twice. */
+  const asks = parseAsks(payload.asks || payload.money);
   if (asks.total) {
     P({ kind: "asks", kicker: "For the team, not the donor", title: "Who to talk to, and in what order",
         asks, marks: [] });
@@ -201,14 +205,16 @@ function parseAsks(text) {
     const role = (cut > 0 ? line.slice(0, cut) : line).trim();
     const tail = (cut > 0 ? line.slice(cut + 3) : "").toLowerCase();
 
-    let ask = null;
-    if (/introduc/.test(tail)) ask = "introduction";
-    else if (/advice|advis/.test(tail)) ask = "advice";
-    else if (/money|funding|gift|cash|particip/.test(tail)) ask = "money";
+    /* A line may name more than one: "advice and introductions" is two asks,
+       and taking only the first would have silently dropped the other. */
+    const found = [];
+    if (/advice|advis/.test(tail)) found.push("advice");
+    if (/introduc/.test(tail)) found.push("introduction");
+    if (/money|funding|gift|cash|particip/.test(tail)) found.push("money");
 
     const key = role.toLowerCase().replace(/^(the|a|an)\s+/, "");
     if (!byRole.has(key)) byRole.set(key, { role, asks: new Set() });
-    if (ask) byRole.get(key).asks.add(ask);
+    for (const f of found) byRole.get(key).asks.add(f);
   }
 
   const out = { advice: [], introduction: [], money: [], unsorted: [], total: byRole.size };
@@ -293,25 +299,33 @@ function ledgerHtml(pieces) {
    table, rather than silently dropped. */
 function clockHtml(payload) {
   const year = parseInt(String(payload.clockYear || "").match(/\d{4}/)?.[0] || "", 10);
-  const steps = String(payload.clock || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const lines = String(payload.clock || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
 
   if (!year) {
-    return `<div class="page__body">${steps.map((x) => `<p>${esc(x)}</p>`).join("") ||
+    return `<div class="page__body">${lines.map((x) => `<p>${esc(x)}</p>`).join("") ||
       "<p>No date was given.</p>"}</div>`;
   }
 
-  /* steps[0] is the year before opening, steps[1] the one before that. */
+  /* A row may name its own year - "2031 - the dean is hired" - and otherwise
+     it is the year before the row above it. Projects do not have something
+     happen in every single year, and forcing a consecutive count would have
+     printed years nobody claimed. */
   const rows = [`<tr><td class="num">${year}</td><td><strong>The doors open.</strong></td></tr>`];
-  steps.forEach((text, i) => {
-    rows.push(`<tr><td class="num">${year - 1 - i}</td><td>${esc(text)}</td></tr>`);
-  });
+  let last = year;
+  for (const line of lines) {
+    const m = line.match(/^(\d{4})\s*[-:.\u2013]?\s*(.*)$/);
+    const y = m ? parseInt(m[1], 10) : last - 1;
+    const text = m ? m[2].trim() : line;
+    rows.push(`<tr><td class="num">${y}</td><td>${esc(text)}</td></tr>`);
+    last = y;
+  }
 
   return `<table class="ledger">
       <thead><tr><th style="text-align:right">By the end of</th><th>This has to be true</th></tr></thead>
       <tbody>${rows.join("")}</tbody>
     </table>
     ${payload.clockPrecedent ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
-      Somebody has already built one. Theirs took ${esc(midSentence(payload.clockPrecedent))}.</p>` : ""}`;
+      Somebody has already built one. How long theirs took: ${esc(midSentence(payload.clockPrecedent))}</p>` : ""}`;
 }
 
 const NOTES_HTML = `
@@ -425,23 +439,43 @@ function fail(title, note) {
    and the colophon says which build made it. */
 function offlineBook(payload) {
   const find = (id) => payload.passages?.find((p) => p.id === id)?.text || "";
+
+  /* Sentences, grouped in pairs, which is about one beat. */
   const caps = (t) => {
     const s = String(t).split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
     const out = [];
     for (let i = 0; i < s.length; i += 2) out.push(s.slice(i, i + 2).join(" "));
-    return out.length ? out : [String(t)];
+    return out.length ? out : [String(t).trim()];
   };
-  /* The first page of a chapter carries the chapter's own title; the ones that
-     continue it carry none, rather than a row of dots pretending to be one. */
-  const pageify = (t, max, title) =>
-    caps(t).slice(0, max).map((c, i) => ({ title: i === 0 ? title : "", captions: [c] }));
+
+  /* A page per PARAGRAPH, and nothing dropped.
+   *
+   * This used to take sentence-pairs and cut the list at a page limit, which
+   * meant a team who wrote four protagonists got three and never found out.
+   * A binder that silently loses a chapter is worse than no binder: the whole
+   * promise of the thing is that the book is what they said.
+   *
+   * So paragraphs become pages, a long paragraph runs on to as many pages as
+   * it needs, and only the first page of a chapter carries its title. */
+  const pageify = (t, title) => {
+    const paras = String(t).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    const pages = [];
+    for (const para of (paras.length ? paras : [String(t)])) {
+      const beats = caps(para);
+      for (let i = 0; i < beats.length; i += 2) {
+        pages.push({ title: "", captions: beats.slice(i, i + 2) });
+      }
+    }
+    if (pages.length) pages[0].title = title;
+    return pages;
+  };
 
   return {
-    title: titleFrom(find("inkling") || "The project"),
-    cover_line: "Told end to end, before anybody was asked for money.",
-    people_pages: pageify(find("people"), 3, "The people"),
-    place_pages: pageify(find("place"), 3, "A day there"),
-    ending_pages: pageify(find("ending"), 2, "The better ending"),
+    title: payload.title || titleFrom(find("inkling") || "The project"),
+    cover_line: payload.coverLine || "Told end to end, before anybody was asked for money.",
+    people_pages: pageify(find("people"), "The people"),
+    place_pages: pageify(find("place"), "A day there"),
+    ending_pages: pageify(find("ending"), "The better ending"),
     scaffold_items: [],
   };
 }
@@ -452,14 +486,20 @@ async function boot() {
   try { payload = JSON.parse(sessionStorage.getItem("swallowtail.book.payload") || "{}"); } catch {}
   PAYLOAD = payload;
 
+  /* The worked example. It is a saved interview, not a pre-built book: it
+     goes through payloadFrom() and offlineBook() and buildBook(), which is
+     the identical path a visitor's own answers take on this build. If it had
+     its own path it would stop being evidence of what the tool makes. */
   if (params.get("example")) {
+    const name = String(params.get("example")).replace(/[^a-z0-9-]/gi, "");
     try {
-      const r = await fetch(`examples/${params.get("example")}.json`);
+      const r = await fetch(`examples/${name}.json`);
       if (!r.ok) throw new Error("404");
-      const ex = await r.json();
-      if (!ex.book) throw new Error("empty");
-      PAYLOAD = ex.payload || {};
-      PAGES = build(ex.book, PAYLOAD);
+      const saved = await r.json();
+      if (!saved || !saved.answers) throw new Error("empty");
+      PAYLOAD = payloadFrom(saved);
+      if (!PAYLOAD.passages.length) throw new Error("empty");
+      PAGES = build(offlineBook(PAYLOAD), PAYLOAD);
       draw();
     } catch {
       fail("The example has not been written yet.",

@@ -247,7 +247,10 @@ const spine = await import(join(ROOT, "spine.js"));
 /* ------------------------------------------- 10. no named private individuals */
 {
   const bad = [];
-  const names = [/\bAngels of Light\b/i, /\bDanielle\b/i, /\bLaUL\b/, /\bMon Fr[eè]re\b/];
+  /* Mon Frere came off this list on 29 Nov 2026: the example-book brief names
+     it and Kathleen asked for the example to go up, so it is hers and public
+     by her word. The rest stay. */
+  const names = [/\bAngels of Light\b/i, /\bDanielle\b/i, /\bLaUL\b/];
   const walk = (dir) => {
     for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
       if (e.name === "node_modules" || e.name === ".git" || e.name === "skeleton_original") continue;
@@ -504,7 +507,7 @@ const spine = await import(join(ROOT, "spine.js"));
   ok("it asks how long a precedent took",
     c.fields.some((x) => x.id === "precedentTook"));
   ok("the years are counted back in code, never by the model",
-    /function clockHtml/.test(read("book.js")) && /year - 1 - i/.test(read("book.js")));
+    /function clockHtml/.test(read("book.js")) && /last - 1/.test(read("book.js")));
   ok("the table is shown", /By the end of/.test(read("book.js")));
 }
 
@@ -675,6 +678,66 @@ const spine = await import(join(ROOT, "spine.js"));
     /page=" \+ encodeURIComponent\(where\)/.test(read("testbuild.js")) &&
     !/answer|passage|localStorage/.test(read("testbuild.js")));
   ok("the banner is hidden in print", /@media print \{ \.testbuild \{ display: none/.test(read("style.css")));
+}
+
+
+/* ================= the worked example: Mon Frere ======================= */
+{
+  const exPath = "examples/mon-frere.json";
+  const has = existsSync(join(ROOT, exPath));
+  ok("the example exists", has);
+  if (has) {
+    const ex = JSON.parse(read(exPath));
+    const blob = JSON.stringify(ex);
+
+    /* It must be a SAVED INTERVIEW, not a pre-built book. The brief: do not
+       hand-build a prettier book for it. */
+    ok("the example is a saved interview, not a hand-built book",
+      !!ex.answers && !ex.book && !ex.people_pages);
+    ok("the page binds it through the same code a visitor's answers take",
+      /payloadFrom\(saved\)/.test(read("book.js")) &&
+      /build\(offlineBook\(PAYLOAD\), PAYLOAD\)/.test(read("book.js")));
+
+    /* The brief's rules, each one a check. */
+    ok("no place smaller than the Hudson Valley",
+      !/Millbrook|Hexham|Dutchess|Ulster|Rhinebeck|Kingston|Poughkeepsie|Columbia County/i.test(blob) &&
+      /Hudson Valley/.test(blob));
+    const allowed = ["Perkins", "Guest", "Jack", "Alice Walton"];
+    const capNames = (blob.match(/\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g) || [])
+      .filter((n) => !allowed.includes(n))
+      .filter((n) => !/^(Hudson Valley|Mon Frere|Medical School|Teaching Hospital|Scarce Swallowtail|An? |The )/.test(n));
+    ok("no person named beyond the ones the brief allows", capNames.length === 0, capNames.slice(0, 6).join(", "));
+    ok("no funder is named: the money chapter is roles only",
+      !/Foundation\b/.test(ex.answers.money?.passage || "") &&
+      /A local family foundation/.test(ex.answers.money?.passage || ""));
+    ok("every piece is unpriced, as the brief says it should be",
+      ex.pieces.length === 8 && ex.pieces.every((p) => !/\d/.test(p.amount || "")));
+    ok("five pieces never cover their own costs",
+      ex.pieces.filter((p) => /^no$/i.test(p.sustains || "")).length === 5);
+    ok("no figure anywhere that the brief did not give",
+      !/\$\s?\d/.test(blob));
+    ok("hyphens, never em dashes", !/[\u2014\u2013]/.test(blob));
+    ok("it carries its own line under the title",
+      /^An example\. This is a real project in its first draft/.test(ex.coverLine || ""));
+    ok("the fork is the one she chose", ex.fork === "patronage");
+    ok("the clock opens in 2035", ex.fields?.clock?.year === "2035");
+  }
+
+  /* The banner must not call this one made up. */
+  ok("the banner tells the truth on the example's pages",
+    /This example is a real project in draft/.test(read("testbuild.js")) &&
+    /example=/.test(read("testbuild.js")));
+  ok("the front page points at the example", /book\.html\?example=mon-frere/.test(read("index.html")));
+
+  /* The binder must not drop anything: four protagonists must yield four or
+     more pages, not three. This is what the old page cap got wrong. */
+  const bk = read("book.js");
+  ok("the offline binder no longer cuts a chapter at a page limit",
+    !/caps\(t\)\.slice\(0, max\)/.test(bk) && /split\(\/\\n\\s\*\\n\//.test(bk));
+  ok("a clock row may name its own year, so gaps are kept",
+    /\^\(\\d\{4\}\)/.test(bk));
+  ok("an ask line may name more than one ask", /A line may name more than one/.test(bk));
+  ok("a lone capital I is not lower-cased mid-sentence", /a lone capital/.test(bk));
 }
 
 /* --------------------------------------------------------------- report */
