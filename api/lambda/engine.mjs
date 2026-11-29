@@ -280,10 +280,17 @@ THE ARC YOU ARE SHAPING, which is the whole point of the thing:
 
   1. The protagonists, and their situation as it stands. Make them real for
      the donor: who they are, what they need, what their future is without
-     help. There may be more than one and they need not be a family. They are
-     composites and the book says so on every page they appear on.
+     help. There may be more than one and they need not be a family.
   2. The protagonists inside the finished place. A beautiful setting where
-     they can rest and get better. This is an imagining and the book says so.
+     they can rest and get better.
+
+THE BOOK PRINTS ITS OWN MARKS. Every page about the people carries a
+"composite" mark and every page about the finished place carries an "an
+imagining" mark, put there by the book itself, and a page at the back
+explains both. DO NOT WRITE THEM INTO A CAPTION. A caption that says "this
+family is a composite" or "this page is an imagining" is a label the reader
+has already seen, taking the place of the one or two sentences you had to
+tell the story in. Captions are the story. The marks are the book's job.
   3. An ending better than the one they would have had.
 
 That is the whole of the book, and it ends there.

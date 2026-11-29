@@ -635,6 +635,61 @@ const spine = await import(join(ROOT, "spine.js"));
   ok("print gives the panel a height too", /\.page__panel \{ border: 1px solid #bbb; height: 70mm/.test(css));
 }
 
+/* ------- a function must not use another function's parameters ------------
+   The assembly died in production with a ReferenceError two milliseconds in.
+   A block belonging to runTurn had been pasted into runAssemble as well,
+   where it referenced `chapterId` and `answer` - names that exist only in
+   runTurn. node --check passed, every text check passed, and the only way to
+   find it was to run it.
+
+   This walks each top-level function, collects its parameter names, and fails
+   if one mentions a parameter belonging exclusively to another without
+   declaring it. Not a type checker: it catches a block landing in the wrong
+   function, which is the thing that actually happened. */
+{
+  const src = read("api/lambda/index.mjs");
+  const fns = [];
+  const re = /^(?:export\s+)?async function (\w+)\(([^)]*)\)\s*\{/gm;
+  let m;
+  while ((m = re.exec(src))) {
+    let i = re.lastIndex - 1, depth = 0;
+    do { if (src[i] === "{") depth++; else if (src[i] === "}") depth--; i++; }
+    while (depth > 0 && i < src.length);
+    const params = m[2].replace(/[{}\[\]]/g, " ").split(",")
+      .map((x) => x.split("=")[0].trim()).filter((x) => /^\w+$/.test(x));
+    fns.push({ name: m[1], params, body: src.slice(re.lastIndex, i) });
+  }
+  ok("the handler's functions were found for the scope check",
+    fns.length >= 3, fns.map((f) => f.name).join(", "));
+
+  const trouble = [];
+  for (const f of fns) {
+    for (const g of fns) {
+      if (f === g) continue;
+      for (const p of g.params) {
+        if (f.params.includes(p)) continue;
+        /* A bare identifier only. "payload.soFar" is a property access and
+           "soFar:" is an object key; neither is a reference to a variable. */
+        if (!new RegExp("(?<![.\\w$])" + p + "\\b(?!\\s*:)").test(f.body)) continue;
+        if (new RegExp("(const|let|var|function)\\s+" + p + "\\b").test(f.body)) continue;
+        trouble.push(`${f.name} uses ${g.name}'s "${p}"`);
+      }
+    }
+  }
+  ok("no function uses another function's parameters", trouble.length === 0, trouble.join("; "));
+}
+
+/* The marks are the book's furniture, not the model's prose. The first live
+   assembly spent half its captions re-stating "this family is a composite"
+   and "this page is an imagining", which the page already shows as badges. */
+{
+  const eng = read("api/lambda/engine.mjs");
+  ok("the model is told the book prints its own marks",
+    /THE BOOK PRINTS ITS OWN MARKS/.test(eng) && /DO NOT WRITE THEM INTO A CAPTION/.test(eng));
+  ok("it is no longer told the book says so on every page",
+    !/the book says so on every page they appear on/.test(eng));
+}
+
 /* ----------------------------------- 24. item 4: one line per role */
 {
   const bk = read("book.js");

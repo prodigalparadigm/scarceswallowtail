@@ -233,16 +233,6 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
    take longer than the 30 seconds API Gateway allows a request, so the page
    gets a ticket and polls, exactly as the Kurultai does for its document. */
 async function runAssemble(payload, note) {
-  /* Addendum 2 item 7. A list of people brought in wholesale gets ONE reply
-     and no model call, because there is nothing to ask a model: the tool does
-     not rank, enrich or comment on such a list. */
-  if ((chapterId === "money" || chapterId === "asks") && looksLikeNameList(answer)) {
-    note("name_list_declined", { chapter: chapterId });
-    return {
-      reflection: LIST_REPLY, passage: "", followup: null,
-      draft_composite: null, also_file: [], notice: "brought_a_list", declined: true,
-    };
-  }
 
   const key = await apiKey();
   const c = client(key);
