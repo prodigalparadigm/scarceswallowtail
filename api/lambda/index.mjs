@@ -13,7 +13,7 @@ import {
 } from "./engine.mjs";
 import { checkTurn, hyphensDeep, dossierAsk, numbersRail } from "./rails.mjs";
 import { safeDetail } from "./safelog.mjs";
-import { byId, STORY_CHAPTERS, DOSSIER_DECLINE } from "./spine.mjs";
+import { byId, CHAPTERS, STORY_CHAPTERS, DOSSIER_DECLINE } from "./spine.mjs";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const lambda = new LambdaClient({});
@@ -89,6 +89,8 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
       reflection: DOSSIER_DECLINE,
       passage: "",
       followup: question,
+      draft_composite: null,
+      also_file: [],
       notice: "asked_for_dossier",
       declined: true,
     };
@@ -96,8 +98,17 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
 
   const key = await apiKey();
   const c = client(key);
+  /* What is still ahead, so `also_file` can only ever point forward. The page
+     sends its position; the engine does not trust it for anything but this,
+     and an unknown chapter simply means nothing is ahead. */
+  const here = CHAPTERS.findIndex((ch) => ch.id === chapterId);
+  const ahead = here < 0 ? [] : CHAPTERS.slice(here + 1)
+    .filter((ch) => ch.id !== "piece" && !ch.filesInto)
+    .map((ch) => ch.id);
+
   const messages = [{ role: "user", content: interviewPrompt({
     chapter: chapter.title, question, answer, soFar, fork,
+    composite: !!chapter.composite, ahead,
   }) }];
 
   let usage = { input: 0, output: 0 };
@@ -136,7 +147,15 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
     const said = [answer, ...(soFar || []).map((s) => s.text)].join("\n");
     const { clean, findings } = checkTurn(res.parsed_output, said);
 
-    if (!findings.length) return { ...clean, usage, retried };
+    if (!findings.length) {
+      /* Belt and braces on the direction of travel. The model was told only
+         what is ahead; this drops anything that came back pointing elsewhere,
+         so a spill can never overwrite a chapter the team has already
+         settled. */
+      const okAhead = new Set(ahead);
+      clean.also_file = (clean.also_file || []).filter((x) => okAhead.has(x?.chapter));
+      return { ...clean, usage, retried };
+    }
 
     note("rail_caught", {
       attempt,
@@ -156,9 +175,11 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
         passage: String(answer).trim(),
         reflection:
           "I have filed your answer exactly as you wrote it. My own draft put " +
-          "in a figure you had not given, so I have thrown it away rather than " +
-          "let a number into the book that did not come from you.",
+          "in something you had not given me, so I have thrown the draft away " +
+          "rather than let anything into the book that did not come from you.",
         followup: null,
+        draft_composite: null,
+        also_file: [],
         notice: "number_not_known",
         railFallback: true,
         usage,

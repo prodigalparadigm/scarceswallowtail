@@ -19,7 +19,7 @@ const params = new URLSearchParams(location.search);
 
 const PLATE = {
   cover: "assets/hero.webp",
-  family: "assets/migration.webp",
+  people: "assets/migration.webp",
   place: "assets/hero.webp",
   ending: "assets/psyche.webp",
   ledger: "assets/box.webp",
@@ -28,7 +28,7 @@ const PLATE = {
 };
 
 const MARKS = {
-  composite: { cls: "mark--composite", text: "composite family" },
+  composite: { cls: "mark--composite", text: "composite" },
   imagining: { cls: "mark--imagining", text: "an imagining" },
   estimate: { cls: "mark--estimate", text: "estimate, not a quote" },
 };
@@ -62,8 +62,8 @@ function buildPages(book, payload) {
     marks: [],
   });
 
-  for (const p of book.family_pages || []) {
-    P({ kind: "family", kicker: "The family it serves", title: p.title, body: p.captions, plate: PLATE.family, marks: ["composite"] });
+  for (const p of book.people_pages || []) {
+    P({ kind: "people", kicker: "The people it serves", title: p.title, body: p.captions, plate: PLATE.people, marks: ["composite"] });
   }
   for (const p of book.place_pages || []) {
     P({ kind: "place", kicker: "A day in the finished place", title: p.title, body: p.captions, plate: PLATE.place, marks: ["composite", "imagining"] });
@@ -86,7 +86,7 @@ function buildPages(book, payload) {
     P({ kind: "help", kicker: "How to help", title: book.how_to_help.title, body: book.how_to_help.captions, marks: [] });
   }
 
-  P({ kind: "notes", kicker: "About this book", title: "Two marks, and what they mean", marks: [] });
+  P({ kind: "notes", kicker: "About this book", title: "Three marks, and what they mean", marks: [] });
 
   /* The scaffold always exists, because its base is her method rather than
      anything generated. Whatever the engine wrote for this particular project
@@ -141,7 +141,7 @@ function ledgerHtml(pieces) {
 
 const NOTES_HTML = `
   <div class="page__body">
-    <p><span class="mark mark--composite">composite family</span> The family in this book is not one family. It is built out of many that the team has served, and no real person is identifiable in it. The donor knows this, and should. Tragedy is in abundance.</p>
+    <p><span class="mark mark--composite">composite</span> The people in this book are not real people. Each is built out of many the team has served, and no real person is identifiable in any of them. The donor knows this, and should. Tragedy is in abundance.</p>
     <p><span class="mark mark--imagining">an imagining</span> The pages that describe the finished place describe something that does not exist yet. They are written as an imagining, not as a report.</p>
     <p><span class="mark mark--estimate">estimate, not a quote</span> Nothing in the ledger is a quote. Every figure came from the team, and every gap says so plainly rather than being filled in.</p>
   </div>`;
@@ -249,7 +249,7 @@ function offlineBook(payload) {
   return {
     title: (find("inkling").split(/[.\n]/)[0] || "The project").slice(0, 70),
     cover_line: "Told end to end, before anybody was asked for money.",
-    family_pages: pageify(find("family"), 3, "The family"),
+    people_pages: pageify(find("people"), 3, "The people"),
     place_pages: pageify(find("place"), 3, "A day there"),
     ending_pages: pageify(find("ending"), 2, "The better ending"),
     how_to_help: { title: "What you can do", captions: caps(find("money")).slice(0, 2) },

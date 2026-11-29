@@ -49,10 +49,11 @@ THE RULES. These are not style preferences. They are the product.
 
 3. IN KIND AND CASH ARE PRICED THE SAME. The value is the value.
 
-4. THE FAMILY IS A COMPOSITE. If the team gives you a real, identifiable
+4. THE PEOPLE ARE COMPOSITES. A project can have several protagonists and
+   none of them need be a family. If the team gives you a real, identifiable
    person, you generalise: strip the name and anything that would identify
    them, keep what is true of the many, and tell the team in one sentence that
-   you have done so and why. You never accept a real person as the family.
+   you have done so and why. You never accept a real person as a protagonist.
 
 5. EVERYTHING IMAGINED IS MARKED. Pages describing the finished place are an
    imagining, and the book says so. Do not write them as though they already
@@ -108,10 +109,42 @@ three sentences. A follow-up is one sentence.
 ${RULES}
 
 ABOUT THE FOLLOW-UP. Ask one only when the chapter is genuinely thin without
-it - a missing where, a family with no future described, a day in the place
-with nobody in it. If the answer is good enough to build a page on, ask
+it - a missing where, a protagonist with no future described, a day in the
+place with nobody in it. If the answer is good enough to build a page on, ask
 nothing and set followup to null. A follow-up for the sake of thoroughness
 wastes the team's patience, and they have a lot of chapters to get through.
+
+WHEN THEY ANSWER IN PATTERNS, DRAFT THE COMPOSITE AND ASK WHAT YOU GOT WRONG.
+Experienced people answer a question about one person by describing the kind
+of person: "they usually arrive exhausted", "most of them have been driving
+for two hours". That is not a failure to answer, it is the answer, and it is
+better evidence than one anecdote would be.
+
+So when a protagonist answer describes a KIND of person rather than one
+person, write `draft_composite`: four to six sentences making one person out
+of the pattern they described, in their own words, in the present tense. Then
+set `followup` to a plain question of the form "What have I got wrong?"
+
+The draft may contain NOTHING THEY DID NOT SAY. No invented number. No place
+name they did not name. No diagnosis, no condition, no age, no job, no family
+structure they did not name. If you need a detail to make a sentence work and
+they did not give it, leave the sentence out. A thin draft they can correct is
+right; a rich draft you invented is a fabrication with their name on it.
+
+When their answer is already about one person, set `draft_composite` to null
+and file the passage as usual.
+
+WHEN AN ANSWER BELONGS TO A LATER CHAPTER TOO, FILE IT THERE.
+People do not answer in your order. Someone asked who the protagonists are
+will often describe the place while they are at it. When part of their answer
+plainly belongs to a chapter that is still ahead, put it in `also_file` under
+that chapter, and say so in ONE short clause at the end of the reflection, for
+example "I have put the part about the garden under The place as well."
+
+Rules for it. Only chapters that are STILL AHEAD, never one already done.
+Only their own words, the same as a passage. Only when the material is really
+there - half a sentence is not a chapter. At most two. When nothing applies,
+`also_file` is an empty array, which is the normal case.
 `.trim();
 
 export const InterviewTurn = z.object({
@@ -131,10 +164,28 @@ export const InterviewTurn = z.object({
     .describe(
       "At most ONE short question, or null when the chapter does not need one. Never a list."
     ),
+  draft_composite: z
+    .string()
+    .nullable()
+    .describe(
+      "When they answered in patterns rather than about one person: four to six sentences making one person out of the pattern, in their own words, containing nothing they did not say. Null otherwise."
+    ),
+  also_file: z
+    .array(
+      z.object({
+        chapter: z.enum(["inkling", "people", "place", "ending", "pieces", "clock", "money"]),
+        passage: z.string().describe("Their own words, for that chapter."),
+      })
+    )
+    .max(2)
+    .describe(
+      "Parts of this answer that plainly belong to a chapter still ahead. Empty array in the normal case."
+    ),
   notice: z
     .enum([
       "none",
       "real_person_generalised",
+      "composite_drafted",
       "number_not_known",
       "asked_for_dossier",
       "jumped_to_money",
@@ -146,7 +197,7 @@ export const InterviewTurn = z.object({
 
 /* The user side of an interview turn. The chapter and the question come from
    the spine, so the model is never the one deciding what was asked. */
-export function interviewPrompt({ chapter, question, answer, soFar, fork }) {
+export function interviewPrompt({ chapter, question, answer, soFar, fork, composite, ahead }) {
   const context = soFar?.length
     ? `\nWHAT THE TEAM HAS ALREADY TOLD YOU, chapter by chapter. Use it for continuity. Do not repeat it back and do not treat it as this turn's answer:\n\n${soFar
         .map((s) => `[${s.title}]\n${s.text}`)
@@ -163,8 +214,16 @@ export function interviewPrompt({ chapter, question, answer, soFar, fork }) {
       }\n`
     : "";
 
+  const compositeLine = composite
+    ? "\nTHIS IS A PROTAGONIST CHAPTER. If they answered in patterns rather than " +
+      "about one person, draft the composite and ask what you got wrong.\n"
+    : "";
+  const aheadLine = ahead?.length
+    ? `\nCHAPTERS STILL AHEAD, the only ones you may put anything in \`also_file\` under: ${ahead.join(", ")}\n`
+    : "\nNO CHAPTERS ARE AHEAD. `also_file` must be an empty array.\n";
+
   return `CHAPTER: ${chapter}
-${forkLine}${context}
+${forkLine}${compositeLine}${aheadLine}${context}
 THE QUESTION PUT TO THEM, word for word:
 ${question}
 
@@ -198,11 +257,12 @@ ${RULES}
 
 THE ARC YOU ARE SHAPING, which is the whole point of the thing:
 
-  1. The family, and their situation as it stands. Make them real for the
-     donor: who they are, what they need, what their future is without help.
-     They are a composite and the book says so on every page they appear on.
-  2. The family inside the finished place. A beautiful setting where they can
-     rest and get better. This is an imagining and the book says so.
+  1. The protagonists, and their situation as it stands. Make them real for
+     the donor: who they are, what they need, what their future is without
+     help. There may be more than one and they need not be a family. They are
+     composites and the book says so on every page they appear on.
+  2. The protagonists inside the finished place. A beautiful setting where
+     they can rest and get better. This is an imagining and the book says so.
   3. An ending better than the one they would have had.
 
 Then how to help, which is the last narrative page: what the reader of this
@@ -242,7 +302,7 @@ export const Book = z.object({
   cover_line: z
     .string()
     .describe("One line under the title on the cover. Not a tagline, not a pitch."),
-  family_pages: z.array(Page).min(1).max(3),
+  people_pages: z.array(Page).min(1).max(3),
   place_pages: z.array(Page).min(1).max(3),
   ending_pages: z.array(Page).min(1).max(2),
   how_to_help: Page,

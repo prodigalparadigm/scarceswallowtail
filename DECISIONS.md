@@ -1,3 +1,106 @@
+# Addendum 1, item by item
+
+Written after the second pass, 29 Nov 2026. One line per item as asked:
+done, changed differently, or not done and why.
+
+**1. Chapter 3 becomes "The people." DONE.** Chapter id, panel row, question,
+note, the engine's rule 4, the assembly prompt, the book's page kind and
+kicker, and the landing copy ("It opens on the people you serve"). The
+question is now "Who are the protagonists? There can be more than one." The
+mark on the page shortened from "composite family" to "composite", since it
+now sits on a student or a doctor as readily as a family. An interview already
+saved under the old chapter name migrates on load rather than being lost.
+
+**2. "Does this already exist somewhere?" DONE, but placed one question later
+than the addendum says.** It is asked after THE INKLING, not immediately after
+the fork, because asking whether a thing already exists before the team has
+said what the thing IS has no referent. It still satisfies both of the
+addendum's constraints - after the fork, filed into chapter 2 - and it shows
+as "Chapter 2 - The inkling: Has someone already done it", with its answer
+merged under The inkling in the panel, the book and what the engine is sent.
+**Moving it is one line**: put the object above the inkling in `spine.js`
+instead of below. Say the word. The tool records what they say about the
+precedent and looks nothing up, as instructed.
+
+**3. Draft composite to correct. DONE, with a rail the addendum implies.**
+When a protagonist answer describes a kind of person, the model writes four to
+six sentences and `followup` becomes "What have I got wrong?" The draft lands
+directly in the editable box and the label changes to "A draft composite -
+what have I got wrong?", so their correction replaces it and the filed chapter
+shows the corrected version.
+
+The addendum says the draft may contain "no invented numbers, no place names,
+no diagnoses they did not name". Numbers were already railed. The other two
+were not, so there is now a second rail that runs **on the draft only**: a
+capitalised word mid-sentence that the team never typed is an invention. It
+catches a place name, a condition, an institution, without needing to know
+what any of them mean. Sentence-initial words and a small stoplist are
+skipped, so a clean draft does not trip it. A draft is the riskiest prose this
+tool writes - it is about a person and whatever they do not correct becomes
+the book - so it gets the strictest check.
+
+**4. One answer filing into more than one chapter. DONE.** The model may
+return up to two `also_file` entries. Three guards, because this one writes
+into chapters the team is not looking at: only chapters **still ahead** (the
+engine is told which, and filters the reply against the same list); **never
+over something they wrote themselves**; and the spilled text goes through the
+same rails as any passage, so it cannot smuggle an invented number past them.
+The reflection says where it went, the panel shows it, and the chapter is
+stepped over with a line saying why and that it is still editable.
+
+**5. "Thirty to forty minutes" DROPPED.** Replaced with "Most teams do this
+over more than one sitting." No number we have not measured is printed
+anywhere, and the harness fails if one comes back.
+
+**6. "The tool does not look for money." DONE.** The hero now ends "and only
+then shows you where to start looking for the money." The Plate IV stage kept
+its title and its body now says "The looking is yours to do; this tool does
+not search for funders and does not read people for you."
+
+One more of the same kind, not flagged but the same error: "What you walk away
+with" promised barn-raisings "a seed-money shortlist". V1 cannot produce a
+shortlist of actual funders - it has no lookup - so that now reads "the four
+kinds of seed money to try first", which is what the scaffold actually
+contains.
+
+**7. "Is not kept" was FALSE and is now corrected.** Checked against
+platform.claude.com/docs/en/manage-claude/api-and-data-retention, 29 Nov 2026.
+On the standard commercial Claude API, Anthropic **deletes inputs and outputs
+within 30 days** and does not train on them, and **may retain them for up to
+two years** if automated trust and safety systems flag the content. "Not
+kept" was wrong on both counts.
+
+Both pages now say: nothing is stored on **our** server; our engine records
+counts and errors, never what you wrote; Anthropic deletes the request and the
+reply within thirty days and does not train on them. The welcome screen, where
+there is room, also carries the two-year flag exception. The narrow claim that
+is true - our own engine keeps no message bodies - is kept and the harness
+checks it.
+
+**Zero data retention is available from Anthropic on request** (contact sales;
+it is a per-organization arrangement). If you get it, the line can go back to
+something close to "not kept" and should. Until then this is the accurate
+wording, and the harness now fails if "is not kept" reappears.
+
+**Not done, as instructed:** the example book. The slot stays hidden and
+empty and nothing has been written into it.
+
+## New since the first pass
+
+**A stub engine, `api/qa/stub-engine.mjs`.** Items 3 and 4 only happen WITH an
+engine, and I was not going to hand you two new behaviours I had only read.
+It serves the real wire shape, picks a canned turn from what you type
+("pattern", "spill", "invent", "promise"), and runs **the real rails**
+imported from the engine. The draft composite, the correction replacing it,
+the spill, the two spill guards and the rail fallback were all walked in a
+browser against it. Cost: nothing. No model call has been made in this build
+yet.
+
+The harness is now 94 checks and fails if `config.js` is left pointing at the
+stub.
+
+---
+
 # Every decision the desk made that Kathleen did not
 
 Brief section 12 asks for this list so she can overrule any of it. Nothing

@@ -163,6 +163,57 @@ export function promiseRail(written) {
    keeps reaching for its rails in one place. */
 export { dossierAsk } from "./spine.mjs";
 
+
+/* ---------- the draft composite's own rail ----------
+   Addendum 1 item 3: when the team answers in patterns, the tool drafts a
+   composite person and asks what it got wrong. That draft is the single most
+   dangerous thing this tool writes - it is prose ABOUT A PERSON, offered back
+   as though it came from them, and whatever they do not correct becomes the
+   book.
+
+   So it gets a second rail on top of the numbers one: a proper noun in the
+   draft that the team never typed is an invention. That catches the failures
+   the addendum names - a place name they did not name, a condition, a
+   programme, an institution - without needing to know what any of them mean.
+
+   Deliberately narrow, because a false positive here costs a good draft:
+     - sentence-initial words are skipped, since every sentence starts
+       capitalised and carries no signal
+     - a stoplist of words that are capitalised for grammar, not reference
+     - single capitals and initials are ignored
+   What is left is a capitalised word mid-sentence, which in ordinary English
+   is a name, a place or a brand. */
+
+const CAP_STOPLIST = new Set([
+  "i", "i'm", "i've", "i'd", "i'll",
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+  "english", "spanish", "french", "god", "christmas", "easter", "covid",
+  "mum", "mom", "dad", "nan", "gran", "grandma", "grandad",
+]);
+
+export function unsaidProperNouns(written, said) {
+  const findings = [];
+  if (!written) return findings;
+
+  const saidWords = new Set(String(said).toLowerCase().match(/[a-z][a-z'-]*/g) || []);
+
+  /* Split into sentences so the first word of each can be skipped. */
+  for (const sentence of String(written).split(/(?<=[.!?])\s+|\n+/)) {
+    const words = sentence.match(/[A-Za-z][A-Za-z'-]*/g) || [];
+    for (let i = 1; i < words.length; i++) {      // i = 1 skips the first word
+      const w = words[i];
+      if (!/^[A-Z][a-z'-]+$/.test(w)) continue;   // not Capitalised, or an acronym
+      const lower = w.toLowerCase();
+      if (CAP_STOPLIST.has(lower)) continue;
+      if (saidWords.has(lower)) continue;         // they used the word themselves
+      findings.push({ value: w });
+    }
+  }
+  return findings;
+}
+
 /* ---------- putting them together ----------
    One pass over what the model produced for a turn. Returns the cleaned object
    plus whatever the rails caught, so the caller decides between a retry, a
@@ -171,14 +222,31 @@ export function checkTurn(turn, said) {
   const clean = hyphensDeep(turn);
   const findings = [];
 
-  for (const field of ["reflection", "passage", "followup"]) {
-    const text = clean[field];
+  /* Everything the model wrote this turn, including the draft composite and
+     anything it wants to file under a later chapter. A passage that escapes
+     the rails by travelling in `also_file` would be a hole straight through
+     them. */
+  const fields = ["reflection", "passage", "followup", "draft_composite"];
+  const texts = fields.map((f) => [f, clean[f]]);
+  (clean.also_file || []).forEach((x, i) =>
+    texts.push([`also_file[${i}].passage`, x?.passage]));
+
+  for (const [field, text] of texts) {
     if (!text) continue;
     for (const f of numbersRail(text, said)) {
       findings.push({ rule: "invented_number", field, value: f.value, context: f.context });
     }
     for (const f of promiseRail(text)) {
       findings.push({ rule: "money_promise", field, pattern: f.pattern });
+    }
+  }
+
+  /* The proper-noun rail applies to the draft composite ONLY. A passage is
+     the team's own words tidied, so a name in it came from them; a draft is
+     the tool's prose about a person, so a name in it did not. */
+  if (clean.draft_composite) {
+    for (const f of unsaidProperNouns(clean.draft_composite, said)) {
+      findings.push({ rule: "invented_detail", field: "draft_composite", value: f.value });
     }
   }
   return { clean, findings };

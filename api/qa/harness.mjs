@@ -195,7 +195,7 @@ const spine = await import(join(ROOT, "spine.js"));
 /* -------------------------------------- 8. the book marks what it must mark */
 {
   const bk = read("book.js");
-  ok("family pages carry the composite mark", /kind: "family"[\s\S]{0,160}marks: \["composite"\]/.test(bk));
+  ok("people pages carry the composite mark", /kind: "people"[\s\S]{0,170}marks: \["composite"\]/.test(bk));
   ok("place pages carry the imagining mark", /kind: "place"[\s\S]{0,200}"imagining"/.test(bk));
   ok("the ledger is built in code, not by the model",
     /ledgerHtml/.test(bk) && !/ledger/.test(read("api/lambda/engine.mjs").match(/export const Book[\s\S]*?\}\);/)?.[0] || ""));
@@ -215,7 +215,7 @@ const spine = await import(join(ROOT, "spine.js"));
     /no project names, no answers, no book/.test(idx));
   ok("the assembled book expires", /resultTtlSeconds/.test(idx));
   ok("the page says where their words go before the first question",
-    /Nothing you type is stored on a server/.test(read("spine.js")));
+    /Nothing you type is stored on our server/.test(read("spine.js")));
 }
 
 /* ------------------------------------------- 10. no named private individuals */
@@ -237,6 +237,118 @@ const spine = await import(join(ROOT, "spine.js"));
     bad.length === 0, bad.join("; "));
 }
 
+
+/* ------------------------------- 11. addendum 1: the people, not the family */
+{
+  ok("chapter 3 is The people, not The family",
+    spine.byId("people") && !spine.byId("family"));
+  ok("its question asks for protagonists and allows more than one",
+    /protagonists/i.test(spine.byId("people").question) &&
+    /more than one/i.test(spine.byId("people").question));
+  ok("the money gate counts the renamed chapter",
+    spine.STORY_CHAPTERS.includes("people") && !spine.STORY_CHAPTERS.includes("family"));
+  const bad = ["index.html", "book.js", "spine.js", "api/lambda/engine.mjs"]
+    .filter((f) => /the family you serve|composite family|family_pages/i.test(read(f)));
+  ok("nothing shipped still says the family where it means the people",
+    bad.length === 0, bad.join(", "));
+  ok("an interview saved under the old chapter name migrates",
+    /o\.answers\?\.family && !o\.answers\.people/.test(read("interview.js")));
+}
+
+/* ------------------------- 12. addendum 1: the precedent question */
+{
+  const p = spine.byId("precedent");
+  ok("there is a precedent question", !!p);
+  ok("it asks whether this already exists and who would help",
+    /already exist/i.test(p.question) && /help you/i.test(p.question));
+  ok("it files into The inkling rather than becoming its own chapter",
+    p.filesInto === "inkling" && !spine.TOC_CHAPTERS.some((c) => c.id === "precedent"));
+  ok("mergedPassage puts it under The inkling",
+    spine.mergedPassage({ inkling: { passage: "A" }, precedent: { passage: "B" } }, "inkling") === "A\n\nB");
+  ok("it comes after the fork", 
+    spine.CHAPTERS.findIndex((c) => c.id === "precedent") > spine.CHAPTERS.findIndex((c) => c.id === "fork"));
+}
+
+/* ------------------- 13. addendum 1: the draft composite and its rail */
+{
+  const eng = read("api/lambda/engine.mjs");
+  ok("the engine can draft a composite", /draft_composite: z/.test(eng));
+  ok("it is told the draft may contain nothing they did not say",
+    /NOTHING THEY DID NOT SAY/.test(eng));
+  ok("it is told to ask what it got wrong", /What have I got wrong/.test(eng));
+
+  const said = "They arrive exhausted after driving two hours. Most have a child in treatment.";
+  ok("a draft built only from their words passes",
+    rails.unsaidProperNouns("She arrives exhausted after driving two hours. Her child is in treatment.", said).length === 0);
+  ok("an invented place name in a draft is caught",
+    rails.unsaidProperNouns("She drives in from Millbrook each week.", said).length === 1);
+  ok("an invented condition in a draft is caught",
+    rails.unsaidProperNouns("Her child has Crohn disease.", said).length === 1);
+  ok("a capitalised first word is not a false positive",
+    rails.unsaidProperNouns("Exhausted, she arrives. Treatment takes two hours.", said).length === 0);
+  ok("checkTurn runs the proper-noun rail on the draft only",
+    rails.checkTurn({ draft_composite: "She comes from Millbrook.", passage: "" }, said)
+      .findings.some((f) => f.rule === "invented_detail") &&
+    rails.checkTurn({ passage: "She comes from Millbrook.", draft_composite: null }, said)
+      .findings.length === 0);
+  ok("the page puts the draft in the editable box and relabels it",
+    /A draft composite - what have I got wrong\?/.test(read("interview.js")));
+}
+
+/* ------------------------- 14. addendum 1: one answer, more than one chapter */
+{
+  const eng = read("api/lambda/engine.mjs");
+  const idx = read("api/lambda/index.mjs");
+  const iv = read("interview.js");
+  ok("the engine can file into a later chapter", /also_file: z/.test(eng));
+  ok("it is told only chapters still ahead", /STILL AHEAD, never one already done/.test(eng));
+  ok("the engine is handed the list of chapters still ahead", /ahead\.join/.test(eng) && /const ahead =/.test(idx));
+  ok("a spill pointing backwards is dropped server side",
+    /okAhead\.has\(x\?\.chapter\)/.test(idx));
+  ok("a spill never overwrites something they wrote themselves",
+    /theirs wins/.test(iv));
+  ok("checkTurn rails the spilled passages too", /also_file\[\$\{i\}\]\.passage/.test(read("api/lambda/rails.mjs")));
+  ok("a chapter already filled by a spill is not asked again",
+    /S\.answers\[next\.id\]\?\.spill/.test(iv));
+  ok("the page says where it filed it", /as well\./.test(iv));
+}
+
+/* ----------------------- 15. addendum 1: wording that has to be true */
+{
+  const idx = read("index.html"), sp = read("spine.js");
+  ok("no unmeasured duration is printed",
+    !/thirty to forty minutes|30 to 40 minutes/i.test(sp + idx));
+  ok("it says teams do this over more than one sitting",
+    /more than one sitting/.test(sp));
+  ok("the hero does not claim the tool looks for the money",
+    !/then goes looking for the money/.test(idx) && /shows you where to start looking/.test(idx));
+  ok("the money stage says the looking is the team's",
+    /The looking is yours to do/.test(idx));
+  /* The retention promise. Standard commercial Claude API retention is 30 days,
+     and up to 2 years if automated trust and safety flags it - so a flat "is
+     not kept" was false. Checked against platform.claude.com 29 Nov 2026. */
+  ok("nothing claims the provider does not keep the answers",
+    !/and is not kept/.test(idx + sp) && !/is not kept;/.test(idx + sp));
+  ok("the retention line names the real window",
+    /within thirty days/.test(idx) && /within thirty days/.test(sp));
+  ok("the two-year flag exception is stated where the full note is",
+    /up to two years/.test(sp));
+  ok("the engine's own promise is still the narrow true one",
+    /records counts and errors, never what you wrote/.test(sp));
+}
+
+
+/* ------------------------------ 16. the shipped config holds no endpoint */
+{
+  const cfg = read("config.js");
+  ok("config.js ships empty, so the site runs offline until she wires it",
+    /window\.SWALLOWTAIL_API = "";/.test(cfg),
+    "config.js still points somewhere - restore it before committing");
+  ok("config.js holds no key", !/sk-ant-|apiKey/i.test(cfg));
+  ok("the stub engine exists for testing the page without spending",
+    existsSync(join(ROOT, "api/qa/stub-engine.mjs")));
+}
+
 /* --------------------------------------------------------------- report */
 const w = Math.max(...results.map((r) => r[1].length));
 for (const [st, name, detail] of results) {
@@ -256,6 +368,18 @@ console.log(`Still to be done by a human, because they need a model or a browser
   - Open the landing page on a phone and a laptop.
   - Print the finished book and read the PDF.
   - Hit the daily cap on purpose in staging.
+  - Answer a protagonist question in PATTERNS and read the draft composite the
+    model writes. The exchange is tested against the stub; what the real model
+    puts in the draft is not, and that draft is the riskiest prose this tool
+    writes.
+  - Check that an answer which wanders into a later chapter gets filed there
+    sensibly, rather than half a sentence being promoted to a chapter.
+
+To walk the engine paths without spending anything:
+  node api/qa/stub-engine.mjs
+  then put http://127.0.0.1:8789 into config.js, and PUT IT BACK after.
+  Typing "pattern", "spill", "invent" or "promise" into an answer triggers
+  the matching canned turn. The rails it runs are the real ones.
 `);
 
 process.exit(fail ? 1 : 0);

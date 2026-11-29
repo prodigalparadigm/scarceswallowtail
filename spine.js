@@ -18,10 +18,10 @@ export const WELCOME = {
   title: "Before we start",
   lede: "This is an interview. One question at a time, in your own words, and at the end your project is a book you can hand to a donor.",
   points: [
-    "It takes about thirty to forty minutes. You can stop at any point and come back to this browser, and the interview will be where you left it.",
-    "Nothing you type is stored on a server. Your answers live in this browser only. You can export them to a file and bring them back, and that file is the only copy that leaves.",
-    "Each answer is sent to the model that writes the next question, and is not kept. The engine records counts and errors, never what you wrote.",
-    "Please do not type the names or identifying details of real patients, clients or donors. The family in your book is a composite and the tool will keep it that way.",
+    "Most teams do this over more than one sitting. You can stop at any point and come back to this browser, and the interview will be where you left it.",
+    "Nothing you type is stored on our server. Your answers live in this browser only. You can export them to a file and bring them back, and that file is the only copy that leaves.",
+    "Each answer is sent to Anthropic's API, which writes the next question. Our engine records counts and errors, never what you wrote. Anthropic deletes the request and the reply within thirty days and does not train on them; if their automated safety systems flag something, they may keep it for up to two years.",
+    "Please do not type the names or identifying details of real patients, clients or donors. The people in your book are composites and the tool will keep them that way.",
   ],
 };
 
@@ -29,7 +29,7 @@ export const WELCOME = {
  * until they have something in them - see STORY_CHAPTERS below, which is what
  * both the page and the engine check. "Story before money" is rule 6, and it
  * is enforced here in code rather than left to the model's good manners. */
-export const STORY_CHAPTERS = ["inkling", "family", "place", "ending", "pieces"];
+export const STORY_CHAPTERS = ["inkling", "people", "place", "ending", "pieces"];
 
 export const CHAPTERS = [
   {
@@ -53,13 +53,36 @@ export const CHAPTERS = [
     minChars: 30,
   },
   {
-    id: "family",
+    /* Her method, in her words: "figure out if it exists and then take
+       inspiration (re: copy) what others have successfully done ... see if
+       they, the successful ones, will help you with yours."
+
+       PLACED AFTER THE INKLING, NOT IMMEDIATELY AFTER THE FORK. Addendum 1
+       says "after the fork" and "file into chapter 2, The inkling". Both are
+       satisfied here, and asking whether a thing already exists before the
+       team has said what the thing IS has no referent. Moving it is a one
+       line change: put this object above the inkling instead of below.
+
+       The tool RECORDS what they say. It does not look the precedent up and
+       does not supply a single fact about it - v1 has no web tool at all. */
+    id: "precedent",
+    n: 2,
+    title: "The inkling",
+    subtitle: "Has someone already done it",
+    filesInto: "inkling",
+    question: "Does this already exist somewhere? Who did it, and would they help you?",
+    note: "Somebody has probably built something close to this. If you know of one, say who and where. The ones who succeeded are often willing to help, and copying what worked is faster than inventing it. This tool does not look anybody up - what goes in the book is what you know.",
+    placeholder: "Who has done something like this, where, and whether you could ask them. \"I don't know of one\" is a real answer.",
+    minChars: 10,
+  },
+  {
+    id: "people",
     n: 3,
-    title: "The family",
-    bookTitle: "The family it serves",
-    question: "Who does this serve? Build me one family out of the people you have already served.",
-    note: "Not a real family. A composite, drawn from everyone your team has seen, and the book will say so on every page they appear on. Who are they, what do they need, and what does their future look like if nothing changes?",
-    placeholder: "Who they are, what they need, and what happens to them without this.",
+    title: "The people",
+    bookTitle: "The people it serves",
+    question: "Who are the protagonists? There can be more than one.",
+    note: "Not real people. Composites, drawn from everyone your team has seen, and the book will say so on every page they appear on. Who are they, what do they need, and what does their future look like if nothing changes? A project can have several protagonists and none of them need be a family - a student, a doctor and a patient is three.",
+    placeholder: "Who they are, what they need, and what happens to them without this. Take them one at a time or all together.",
     minChars: 60,
     composite: true,
   },
@@ -197,6 +220,21 @@ export const SCAFFOLD_BASE = {
     ],
   },
 };
+
+/* Chapters that file into another chapter are questions, not rows. They have
+ * their own turn in the interview and their passage lands under the parent in
+ * the panel, in the book and in what the engine is sent. One function, so the
+ * three cannot disagree.
+ */
+export const TOC_CHAPTERS = CHAPTERS.filter((c) => !c.filesInto);
+
+export function mergedPassage(answers, chapterId) {
+  const parts = [answers[chapterId]?.passage];
+  for (const c of CHAPTERS) {
+    if (c.filesInto === chapterId) parts.push(answers[c.id]?.passage);
+  }
+  return parts.filter((t) => (t || "").trim()).join("\n\n");
+}
 
 export const byId = (id) => CHAPTERS.find((c) => c.id === id);
 

@@ -4,8 +4,9 @@ An interview that turns a small development team's inkling of a project into a
 complete book they can put in front of a donor.
 
 Story first, money second. The tool asks whether the project is a barn-raising
-or medieval prince stuff, tells the project through a labelled composite
-family, breaks it into fundable pieces, and only then opens the money search.
+or medieval prince stuff, tells the project through labelled composite
+protagonists, breaks it into fundable pieces, and only then shows the team
+where to start looking for the money.
 
 By Kathleen Bartin, Prodigal Paradigm LLC, built with Claude.
 
@@ -44,6 +45,7 @@ which beats a dead page.
     api/lambda/         the engine
     api/infra/          deploy, budget alarm. KATHLEEN RUNS THESE.
     api/qa/harness.mjs  what has to pass before anyone sees it
+    api/qa/stub-engine.mjs  a fake engine, so the wired paths can be walked free
 
 ## The rails
 
@@ -56,7 +58,7 @@ a system prompt is a wish.
 | 1 | No dossiers | `dossierAsk()` in `spine.js`, on the way **in**, in the engine *and* the page. The decline is a constant, not something the model produces. Version one has no web or search tool at all, so it also cannot fetch. |
 | 2 | No invented numbers | `numbersRail()` in `api/lambda/rails.mjs`, on the way **out**. Every run of digits the tool writes must already appear in what the team typed. Spelled-out numbers on the team's side count. |
 | 3 | In kind and cash priced the same | One ledger, one column, in `book.js`. |
-| 4 | The family is a composite, and labelled | The mark is applied by page kind in `book.js`, not by the model's choice. |
+| 4 | The people are composites, and labelled | The mark is applied by page kind in `book.js`, not by the model's choice. A draft composite also gets its own rail: a proper noun it contains that the team never typed is an invention. |
 | 5 | Everything imagined is marked | Same. Strike it by removing two entries from `MARKS`. |
 | 6 | Story before money | A gate in `api/lambda/index.mjs`, and again in the page. |
 | 7 | No fundraising promises | `promiseRail()`, on the way out. |
@@ -93,20 +95,31 @@ measurement; read `usage` out of the logs after the first real day and correct
 
 ## Where their words go
 
-Nothing is stored on a server. The interview lives in the visitor's own
+Nothing is stored on **our** server. The interview lives in the visitor's own
 browser in `localStorage`, every read and write wrapped in try/catch, and can
-be exported to a file and brought back. Each turn is posted to the engine and
-not kept. The engine logs counts, shapes and timings only, never message
-bodies. A finished book sits in DynamoDB under a two hour TTL so the page can
-fetch it, and deletes itself.
+be exported to a file and brought back. The engine logs counts, shapes and
+timings only, never message bodies. A finished book sits in DynamoDB under a
+two hour TTL so the page can fetch it, and deletes itself.
 
-The page says this in two plain sentences before the first question.
+**The provider is a separate promise and the page used to get it wrong.** It
+said each answer "is not kept". Checked against
+platform.claude.com/docs/en/manage-claude/api-and-data-retention on 29 Nov
+2026: on the standard commercial API, Anthropic deletes inputs and outputs
+within **30 days**, does not train on them, and may retain them **up to 2
+years** if automated trust and safety systems flag the content. Structured
+outputs, which this engine uses, caches the JSON schema for up to 24 hours -
+that is our own code, not anybody's answers.
+
+So the page now says thirty days, says who deletes it, and keeps the
+"never what you wrote" claim only for our own engine, where it is true and
+the harness checks it. Zero data retention is available from Anthropic on
+request; if Kathleen arranges it, the line can be tightened and should be.
 
 ## QA
 
     node api/qa/harness.mjs
 
-Fifty-six checks, all offline, all free. They cover the landing page's
+Ninety-four checks, all offline, all free. They cover the landing page's
 removals, the key's absence from every file, the spine copy not having
 drifted, every rail, the money gate, the model ids, the book's marks, and that
 no client or private name is anywhere in the tree. The run ends by printing
@@ -115,6 +128,17 @@ the checks a human still has to do, because they need a model or a browser.
 `api/infra/deploy.sh` greps the built zip for a key after bundling and refuses
 to deploy if it finds one. That is the check that actually matters, because a
 grep of the repo cannot see what npm dragged in.
+
+To walk the paths that only exist WITH an engine - the draft composite, an
+answer filing into two chapters, a rail catching something - without spending
+anything:
+
+    node api/qa/stub-engine.mjs
+
+then put `http://127.0.0.1:8789` into `config.js`, and put it back afterwards
+(the harness fails if you forget). Typing "pattern", "spill", "invent" or
+"promise" into an answer triggers the matching canned turn. The rails it runs
+are the real ones, imported from the engine.
 
 ## Deploying
 
