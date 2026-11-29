@@ -194,9 +194,19 @@ function render() {
 }
 
 function renderDone() {
+  /* Addendum 3 item 5. These are two different counts and calling both of
+     them "chapters" put "14 chapters filed" above a list of ten. A chapter
+     can hold more than one passage: the precedent files into the inkling, the
+     asks file into the money search, and a piece files one each. */
   const n = Object.values(S.answers).filter((a) => (a.passage || "").trim()).length;
+  const chapters = TOC_CHAPTERS.filter((c) => c.id === "piece"
+    ? S.pieces.some((_, k) => S.answers[`piece:${k}`]?.passage?.trim())
+    : mergedPassage(S.answers, c.id).trim()).length;
+
+  prefillTitle();
   $("done-note").textContent =
-    `${n} chapters filed, ${S.pieces.length} ${S.pieces.length === 1 ? "piece" : "pieces"} priced. ` +
+    `${n} ${n === 1 ? "passage" : "passages"} filed across ${chapters} ${chapters === 1 ? "chapter" : "chapters"}, ` +
+    `${S.pieces.length} ${S.pieces.length === 1 ? "piece" : "pieces"} priced. ` +
     "Binding reads the whole thing once and lays it out as a flip book with a one-page scaffold behind it. " +
     (OFFLINE
       ? "The engine is not wired up, so the book will be built from your own words exactly as you wrote them."
@@ -529,6 +539,28 @@ $("back-edit").addEventListener("click", () => {
   S.cursor = CHAPTERS[0].id; save(); render();
 });
 
+/* Addendum 3 item 2. The cover title was cut mid-word by a character count.
+   It is now derived from the first sentence of the inkling and shown here so
+   the team can replace it with whatever they actually call the thing. */
+function titleFrom(text, max = 72) {
+  let t = String(text || "").replace(/\s+/g, " ").trim();
+  const stop = t.search(/[.!?](\s|$)/);
+  if (stop > 0) t = t.slice(0, stop);
+  if (t.length <= max) return t;
+  const clause = t.slice(0, max + 1).lastIndexOf(",");
+  if (clause > 20) return t.slice(0, clause);
+  const space = t.slice(0, max + 1).lastIndexOf(" ");
+  return (space > 0 ? t.slice(0, space) : t.slice(0, max)).replace(/[,;:\s]+$/, "");
+}
+
+function prefillTitle() {
+  const el = $("bk-title");
+  if (!el || el.value.trim()) return;
+  el.value = S.title || titleFrom(mergedPassage(S.answers, "inkling"));
+}
+
+$("bk-title")?.addEventListener("input", () => { S.title = $("bk-title").value; save(); });
+
 /* ------------------------------------------------------------- binding */
 $("bind").addEventListener("click", async () => {
   const status = $("done-status");
@@ -544,6 +576,7 @@ $("bind").addEventListener("click", async () => {
 
   const payload = {
     fork: S.fork || "unsure",
+    title: ($("bk-title")?.value || S.title || "").trim(),
     project: mergedPassage(S.answers, "inkling"),
     clock: S.answers.clock?.passage || "",
     /* The clock's sub-form, so book.js can count the years back itself. */

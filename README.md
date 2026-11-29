@@ -33,7 +33,9 @@ which beats a dead page.
 
     index.html          the landing page
     interview.html      the interview, one question at a time
-    book.html           the flip book and the scaffold
+    book.html           THE BOOK, for the donor
+    scaffold.html       THE SCAFFOLD, for the team. A separate route on purpose.
+    testbuild.js        the staging banner and note link. Off unless config.js says.
     spine.js            THE INTERVIEW SPINE - questions, order, her method
     interview.js        the state machine, localStorage, export and import
     book.js             page assembly, the ledger, the marks, the print view
@@ -46,6 +48,22 @@ which beats a dead page.
     api/infra/          deploy, budget alarm. KATHLEEN RUNS THESE.
     api/qa/harness.mjs  what has to pass before anyone sees it
     api/qa/stub-engine.mjs  a fake engine, so the wired paths can be walked free
+
+## Two documents, and they must not mix
+
+**The book** is for the donor: cover, the people, a day there, the better
+ending, the neighbors, the pieces, the clock, about this book, colophon. It
+ends there.
+
+**The scaffold** is for the team: who to talk to and in what order, and the
+method for their fork. Its own route, its own print button, and "for the team,
+not the donor" on every page of it.
+
+They are separate HTML files sharing one module, so a print of one can never
+pick up a page of the other. `how_to_help` was removed from the model's schema
+entirely after a build where it was assembled from the money passage and the
+donor's book came out containing the plan for approaching donors. The harness
+asserts the book's page order and fails if a money page appears in it.
 
 ## The rails
 
@@ -128,7 +146,7 @@ request; if Kathleen arranges it, the line can be tightened and should be.
 
     node api/qa/harness.mjs
 
-A hundred and thirty-eight checks, all offline, all free. They cover the landing page's
+A hundred and eighty-two checks, all offline, all free. They cover the landing page's
 removals, the key's absence from every file, the spine copy not having
 drifted, every rail, the money gate, the model ids, the book's marks, and that
 no client or private name is anywhere in the tree. The run ends by printing

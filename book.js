@@ -16,6 +16,11 @@ import { TO_BE_PRICED, WHERE_TO_LOOK, SCAFFOLD_BASE } from "./spine.js";
 
 const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
 const params = new URLSearchParams(location.search);
+/* book.html and scaffold.html share this module and differ only here. They
+   are separate ROUTES so that a print of one can never pick up a page of the
+   other. */
+const VIEW = document.body.dataset.view === "scaffold" ? "scaffold" : "book";
+const build = (b, p) => (VIEW === "scaffold" ? buildScaffold(b, p) : buildBook(b, p));
 
 const PLATE = {
   cover: "assets/hero.webp",
@@ -34,6 +39,25 @@ const MARKS = {
   estimate: { cls: "mark--estimate", text: "estimate, not a quote" },
 };
 
+/* Addendum 3 item 8. A value the team typed gets dropped into the middle of
+   one of our sentences, so "Nine years" came out as "Theirs took Nine years."
+   Lower the first letter unless it looks like a name or an acronym. */
+function midSentence(v) {
+  const t = String(v || "").trim();
+  if (!t) return t;
+  if (/^[A-Z]{2,}/.test(t)) return t;                 // ACRONYM
+  if (/^[A-Z][a-z]+\s+[A-Z]/.test(t)) return t;       // Looks Like A Name
+  return t[0].toLowerCase() + t.slice(1);
+}
+
+/* "The land, The faculty for the first five years" was a join with a comma
+   and a stray capital in the middle of a sentence. */
+function joinList(items) {
+  const xs = items.map((x, i) => (i === 0 ? String(x) : midSentence(x)));
+  if (xs.length <= 1) return xs[0] || "";
+  return xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 /* A piece is priced only if the team put a digit in the amount. Anything else,
@@ -49,15 +73,31 @@ function whereToLook(name) {
   return WHERE_TO_LOOK.other;
 }
 
-/* ------------------------------------------------------------ the pages */
-function buildPages(book, payload) {
+/* ------------------------------------------------------------ the pages
+ * TWO DOCUMENTS, and they must not mix.
+ *
+ * THE BOOK is for the donor. It is the story, what it costs and when, and it
+ * ends at the colophon. Nothing in it says who the team is going to ask for
+ * what, because handing someone a document that contains the plan for
+ * approaching them is the one mistake this whole tool exists to prevent.
+ *
+ * THE SCAFFOLD is for the team. It lives on its own route, prints on its own,
+ * and every page of it is marked "for the team, not the donor".
+ *
+ * The page order of the book is fixed by Addendum 3 item 1 and ends at the
+ * colophon. There is deliberately no closing page addressed to the donor: the
+ * addendum allows one but its page list does not include it and says "it ends
+ * there", and adding an unasked-for page to a donor-facing document is the
+ * worse mistake. To add one, put it back just before the notes page.
+ */
+function buildBook(book, payload) {
   const pages = [];
   const P = (o) => pages.push(o);
 
   P({
     kind: "cover",
     kicker: "Scarce Swallowtail",
-    title: book.title || "The project",
+    title: bookTitle(book, payload),
     body: [book.cover_line || ""],
     plate: PLATE.cover,
     marks: [],
@@ -88,25 +128,22 @@ function buildPages(book, payload) {
     P({ kind: "clock", kicker: "The clock", title: "Counting back from the door", plate: PLATE.clock, marks: [] });
   }
 
-  if (book.how_to_help) {
-    P({ kind: "help", kicker: "How to help", title: book.how_to_help.title, body: book.how_to_help.captions, marks: [] });
-  }
-
   P({ kind: "notes", kicker: "About this book", title: "Three marks, and what they mean", marks: [] });
+  P({ kind: "colophon", kicker: "Colophon", title: "How this book was made", marks: [] });
+  return pages;
+}
 
-  /* Addendum 2 item 6. The ORDER is her rule, so it is applied here rather
-     than asked of the model: advice and introductions first with a draft in
-     hand, money last with the finished book. */
+/* The team's document. Never reachable from a print of the book. */
+function buildScaffold(book, payload) {
+  const pages = [];
+  const P = (o) => pages.push(o);
+
   const asks = parseAsks(payload.asks);
   if (asks.total) {
-    P({ kind: "asks", kicker: "The money search", title: "Who to talk to, and in what order",
+    P({ kind: "asks", kicker: "For the team, not the donor", title: "Who to talk to, and in what order",
         asks, marks: [] });
   }
 
-  /* The scaffold always exists, because its base is her method rather than
-     anything generated. Whatever the engine wrote for this particular project
-     is appended under it, and with no engine there is simply nothing to
-     append. */
   const base = SCAFFOLD_BASE[payload.fork] || SCAFFOLD_BASE.unsure;
   P({
     kind: "scaffold",
@@ -119,33 +156,80 @@ function buildPages(book, payload) {
     plate: PLATE.scaffold,
     marks: [],
   });
-
-  P({ kind: "colophon", kicker: "Colophon", title: "How this book was made", marks: [] });
   return pages;
 }
 
-/* One line per role, each ending in advice, an introduction or money. The
-   keyword is read off the end; a line with none is kept and shown last rather
-   than being guessed at. */
+/* Addendum 3 item 2. The cover title was cut by character count and came out
+   mid-word. Take the first sentence or clause instead, and never break a
+   word. The team can also type their own at binding, which wins. */
+function bookTitle(book, payload) {
+  const given = String(payload.title || "").trim();
+  if (given) return given;
+  return titleFrom(book.title || payload.project || "The project");
+}
+
+export function titleFrom(text, max = 72) {
+  let t = String(text || "").replace(/\s+/g, " ").trim();
+  /* First sentence. */
+  const stop = t.search(/[.!?](\s|$)/);
+  if (stop > 0) t = t.slice(0, stop);
+  if (t.length <= max) return t;
+  /* Then the last clause boundary that fits. */
+  const clause = t.slice(0, max + 1).lastIndexOf(",");
+  if (clause > 20) return t.slice(0, clause);
+  /* Then the last whole word. A word is never cut in half. */
+  const space = t.slice(0, max + 1).lastIndexOf(" ");
+  return (space > 0 ? t.slice(0, space) : t.slice(0, max)).replace(/[,;:\s]+$/, "");
+}
+
+/* Addendum 3 item 4. One line per ROLE, not one per typed line. The same
+   role turning up twice with different asks was printing twice and reading
+   like a contradiction. Roles are merged, their asks collected, and each
+   role sits in the section of the EARLIEST thing it is asked for, because
+   the whole point of the ordering is what you do first. */
 function parseAsks(text) {
-  const out = { advice: [], introduction: [], money: [], unsorted: [], total: 0 };
+  const ORDER = ["advice", "introduction", "money"];
+  const byRole = new Map();
+
   for (const raw of String(text || "").split(/\r?\n/)) {
-    const line = raw.replace(/^[\s\-\u2022*\d.)]+/, "").trim();
+    const line = raw.replace(/^[\s\-\u2022*\d.)]+/, "").trim().replace(/[.;,]+$/, "");
     if (!line) continue;
-    out.total++;
-    const tail = line.toLowerCase().slice(-28);
-    if (/\bintroduc/.test(tail)) out.introduction.push(line);
-    else if (/\badvice|\badvise/.test(tail)) out.advice.push(line);
-    else if (/\bmoney|\bfunding|\bgift|\bcash/.test(tail)) out.money.push(line);
-    else out.unsorted.push(line);
+
+    /* Role and ask split on the LAST dash, which is how the placeholder asks
+       for it. No dash means the whole line is the role. */
+    const cut = Math.max(line.lastIndexOf(" - "), line.lastIndexOf(" \u2013 "));
+    const role = (cut > 0 ? line.slice(0, cut) : line).trim();
+    const tail = (cut > 0 ? line.slice(cut + 3) : "").toLowerCase();
+
+    let ask = null;
+    if (/introduc/.test(tail)) ask = "introduction";
+    else if (/advice|advis/.test(tail)) ask = "advice";
+    else if (/money|funding|gift|cash|particip/.test(tail)) ask = "money";
+
+    const key = role.toLowerCase().replace(/^(the|a|an)\s+/, "");
+    if (!byRole.has(key)) byRole.set(key, { role, asks: new Set() });
+    if (ask) byRole.get(key).asks.add(ask);
+  }
+
+  const out = { advice: [], introduction: [], money: [], unsorted: [], total: byRole.size };
+  for (const { role, asks } of byRole.values()) {
+    const ordered = ORDER.filter((a) => asks.has(a));
+    if (!ordered.length) { out.unsorted.push({ role, asks: [] }); continue; }
+    out[ordered[0]].push({ role, asks: ordered });
   }
   return out;
 }
 
 function asksHtml(a) {
+  const label = { advice: "advice", introduction: "an introduction", money: "money" };
+  const line = (x) => {
+    const rest = x.asks.slice(1);
+    return `${esc(x.role)}<em style="color:var(--color-text-muted)"> - ${esc(label[x.asks[0]] || "not yet decided")}` +
+      (rest.length ? `, then ${esc(rest.map((r) => label[r]).join(" and "))}` : "") + `</em>`;
+  };
   const block = (heading, when, items) => items.length
     ? `<h3>${esc(heading)}</h3><p style="color:var(--color-text-muted);font-size:var(--text-xs);margin-top:var(--space-1)">${esc(when)}</p>
-       <ul>${items.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ul>`
+       <ul>${items.map((i) => `<li><span>${line(i)}</span></li>`).join("")}</ul>`
     : "";
   return `<div class="scaffold">
     ${block("Ask for advice", "First, with a draft in your hand.", a.advice)}
@@ -197,7 +281,7 @@ function ledgerHtml(pieces) {
     ${unpriced ? `${unpriced} of these ${unpriced === 1 ? "is" : "are"} not priced yet. Each one is priced from a market figure for that place, and the donor is shown how the number was made.` : ""}
   </p>
   ${forever.length ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-3)">
-    <strong>${esc(forever.map((p) => p.name).join(", "))}</strong>
+    <strong>${esc(joinList(forever.map((p) => p.name)))}</strong>
     ${forever.length === 1 ? "never covers its own costs" : "never cover their own costs"}.
     That is a different ask from a building: it needs funding that does not end, and a donor should be told so here rather than discover it in year three.
   </p>` : ""}`;
@@ -227,7 +311,7 @@ function clockHtml(payload) {
       <tbody>${rows.join("")}</tbody>
     </table>
     ${payload.clockPrecedent ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
-      Somebody has already built one. Theirs took ${esc(payload.clockPrecedent)}.</p>` : ""}`;
+      Somebody has already built one. Theirs took ${esc(midSentence(payload.clockPrecedent))}.</p>` : ""}`;
 }
 
 const NOTES_HTML = `
@@ -323,6 +407,14 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* --------------------------------------------------------------- loading */
+/* The two routes are the same run, so the link between them carries the same
+   query. Without this, clicking through to the scaffold loses the book id and
+   the page has nothing to show. */
+function linkAcross() {
+  const a = document.getElementById(VIEW === "scaffold" ? "to-book" : "to-scaffold");
+  if (a) a.href = (VIEW === "scaffold" ? "book.html" : "scaffold.html") + location.search;
+}
+
 function fail(title, note) {
   document.getElementById("boot-title").textContent = title;
   document.getElementById("boot-note").textContent = note;
@@ -345,17 +437,17 @@ function offlineBook(payload) {
     caps(t).slice(0, max).map((c, i) => ({ title: i === 0 ? title : "", captions: [c] }));
 
   return {
-    title: (find("inkling").split(/[.\n]/)[0] || "The project").slice(0, 70),
+    title: titleFrom(find("inkling") || "The project"),
     cover_line: "Told end to end, before anybody was asked for money.",
     people_pages: pageify(find("people"), 3, "The people"),
     place_pages: pageify(find("place"), 3, "A day there"),
     ending_pages: pageify(find("ending"), 2, "The better ending"),
-    how_to_help: { title: "What you can do", captions: caps(find("money")).slice(0, 2) },
     scaffold_items: [],
   };
 }
 
 async function boot() {
+  linkAcross();
   let payload = {};
   try { payload = JSON.parse(sessionStorage.getItem("swallowtail.book.payload") || "{}"); } catch {}
   PAYLOAD = payload;
@@ -367,7 +459,7 @@ async function boot() {
       const ex = await r.json();
       if (!ex.book) throw new Error("empty");
       PAYLOAD = ex.payload || {};
-      PAGES = buildPages(ex.book, PAYLOAD);
+      PAGES = build(ex.book, PAYLOAD);
       draw();
     } catch {
       fail("The example has not been written yet.",
@@ -383,7 +475,7 @@ async function boot() {
   }
 
   if (params.get("offline") || !API) {
-    PAGES = buildPages(offlineBook(payload), payload);
+    PAGES = build(offlineBook(payload), payload);
     draw();
     return;
   }
@@ -404,7 +496,7 @@ async function boot() {
       continue;
     }
     if (j.status === "done") {
-      PAGES = buildPages(j.book, payload);
+      PAGES = build(j.book, payload);
       draw();
       return;
     }

@@ -15,3 +15,10 @@
  * the Lambda at cold start; it is not in this bundle and must never be.
  */
 window.SWALLOWTAIL_API = "";
+
+/* The staging banner and the tester's note link. OFF for anything public.
+ * For a staging deploy, uncomment and put the URL of whatever collects notes
+ * (a form, not an inbox - see the staging plan in DECISIONS.md):
+ *
+ *   window.SWALLOWTAIL_TESTBUILD = { notes: "https://..." };
+ */

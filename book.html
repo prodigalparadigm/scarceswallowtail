@@ -13,9 +13,11 @@
 <div class="bk">
   <div class="bk__bar">
     <a class="wordmark" href="index.html" aria-label="Scarce Swallowtail, home">Scarce <em>Swallowtail</em></a>
+    <span class="bk__which">The book, for the donor</span>
     <div class="bk__bar-tools">
       <button class="btn btn--small btn--quiet" type="button" id="print">Print or save as PDF</button>
       <button class="btn btn--small btn--quiet" type="button" id="all">Show every page</button>
+      <a class="btn btn--small btn--quiet" id="to-scaffold" href="scaffold.html">The team's scaffold</a>
       <a class="btn btn--small btn--quiet" href="interview.html">Back to the interview</a>
     </div>
   </div>
@@ -36,6 +38,7 @@
 </div>
 
 <script src="config.js"></script>
+<script src="testbuild.js"></script>
 <script type="module" src="book.js"></script>
 <script>try{navigator.sendBeacon&&navigator.sendBeacon("https://mhzitp8tad.execute-api.us-east-1.amazonaws.com/look?p="+encodeURIComponent(location.pathname))}catch(e){}</script>
 </body></html>

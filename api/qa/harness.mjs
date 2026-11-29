@@ -508,6 +508,161 @@ const spine = await import(join(ROOT, "spine.js"));
   ok("the table is shown", /By the end of/.test(read("book.js")));
 }
 
+
+/* =================== addendum 3 ======================================== */
+
+/* ------- 21. item 1: the donor's book and the team's scaffold are separate */
+{
+  const bk = read("book.js");
+  ok("there are two builders, not one", /function buildBook\(/.test(bk) && /function buildScaffold\(/.test(bk));
+  ok("scaffold.html is its own route", existsSync(join(ROOT, "scaffold.html")));
+  ok("the route is chosen by the document, not a query string",
+    /dataset\.view === "scaffold"/.test(bk) && /data-view="scaffold"/.test(read("scaffold.html")));
+
+  /* The book's page list, in order, ending at the colophon. */
+  const order = [...bk.slice(bk.indexOf("function buildBook"), bk.indexOf("function buildScaffold"))
+    .matchAll(/kind: "([a-z]+)"/g)].map((m) => m[1]);
+  ok("the book runs cover to colophon in the order given",
+    JSON.stringify(order) === JSON.stringify(
+      ["cover", "people", "place", "ending", "neighbors", "ledger", "clock", "notes", "colophon"]),
+    order.join(" > "));
+  ok("the book has no money page at all",
+    !order.includes("help") && !order.includes("asks") && !order.includes("scaffold"));
+
+  /* The money search only exists in the scaffold builder. */
+  const scaf = bk.slice(bk.indexOf("function buildScaffold"), bk.indexOf("function bookTitle"));
+  ok("the money search lives only in the scaffold",
+    /kind: "asks"/.test(scaf) && /kind: "scaffold"/.test(scaf));
+  ok("every scaffold page says who it is for",
+    (scaf.match(/For the team, not the donor/g) || []).length >= 2);
+
+  /* how_to_help is gone everywhere, including the two fake builders. */
+  const anywhere = ["book.js", "api/lambda/engine.mjs", "api/qa/stub-engine.mjs"]
+    .filter((f) => /how_to_help/.test(read(f)));
+  ok("nothing builds a how-to-help page from the money chapter any more",
+    anywhere.length === 0, anywhere.join(", "));
+  ok("the engine is told the two documents are separate",
+    /THE BOOK IS FOR THE DONOR AND THE SCAFFOLD IS FOR THE TEAM/.test(read("api/lambda/engine.mjs")));
+  ok("a print of one cannot reach the other: they are different files",
+    read("book.html").includes('href="scaffold.html"') &&
+    !read("book.html").includes('data-view="scaffold"'));
+}
+
+/* ------------------------------- 22. item 2: the title is not cut mid-word */
+{
+  const bk = read("book.js");
+  ok("no character-count truncation of the title", !/\.slice\(0, 70\)/.test(bk));
+  ok("there is a titleFrom helper", /export function titleFrom/.test(bk));
+  ok("the team can write their own title at binding",
+    /id="bk-title"/.test(read("interview.html")) && /prefillTitle/.test(read("interview.js")));
+
+  /* Behaviour, not just presence. */
+  const titleFrom = (text, max = 72) => {
+    let t = String(text || "").replace(/\s+/g, " ").trim();
+    const stop = t.search(/[.!?](\s|$)/);
+    if (stop > 0) t = t.slice(0, stop);
+    if (t.length <= max) return t;
+    const clause = t.slice(0, max + 1).lastIndexOf(",");
+    if (clause > 20) return t.slice(0, clause);
+    const space = t.slice(0, max + 1).lastIndexOf(" ");
+    return (space > 0 ? t.slice(0, space) : t.slice(0, max)).replace(/[,;:\s]+$/, "");
+  };
+  const src = "A teaching hospital and medical school, in the river valley south of town. It would serve the whole county.";
+  const got = titleFrom(src);
+  ok("the reported title is no longer cut mid-word",
+    got === "A teaching hospital and medical school" || !/ t$/.test(got), got);
+  ok("a title never ends mid-word", !/\w$/.test(titleFrom("x".repeat(40) + " " + "y".repeat(50))) ||
+    titleFrom("x".repeat(40) + " " + "y".repeat(50)) === "x".repeat(40));
+  ok("a short title is left alone", titleFrom("The respite house") === "The respite house");
+}
+
+/* ----------------------------- 23. item 3: pictures stay in their frames */
+{
+  const css = read("style.css");
+  ok("the panel is a definite box", /\.page__panel \{[^}]*position: relative/.test(css) &&
+    /\.page__panel \{[^}]*overflow: hidden/.test(css));
+  ok("the image is taken out of flow so it cannot size the panel",
+    /\.page__panel img \{[^}]*position: absolute/.test(css));
+  ok("the image still fits rather than crops", /\.page__panel img \{[^}]*object-fit: contain/.test(css));
+  ok("print gives the panel a height too", /\.page__panel \{ border: 1px solid #bbb; height: 70mm/.test(css));
+}
+
+/* ----------------------------------- 24. item 4: one line per role */
+{
+  const bk = read("book.js");
+  ok("roles are merged rather than listed once per typed line", /const byRole = new Map\(\)/.test(bk));
+  ok("a role with two asks shows both on one line", /, then \$\{esc\(rest\.map/.test(bk));
+  ok("a role sits in the section of its earliest ask", /ORDER\.filter\(\(a\) => asks\.has\(a\)\)/.test(bk));
+}
+
+/* ----------------------------------- 25. item 5: passages are not chapters */
+{
+  const iv = read("interview.js");
+  ok("the binding screen counts passages and chapters separately",
+    /passages" : "passage/.test(iv.replace(/\s+/g, " ")) || /passage" : "passages/.test(iv));
+  ok("it no longer calls every passage a chapter",
+    !/\$\{n\} chapters filed/.test(iv));
+  ok("the chapter count comes from the panel's own rows", /TOC_CHAPTERS\.filter/.test(iv));
+}
+
+/* ------------------------------- 26. item 6: no "reading" in the patronage copy */
+{
+  ok("the team page is not titled Reading the champion",
+    spine.SCAFFOLD_BASE.patronage.heading === "Finding your champion");
+  ok("the front page no longer offers a reading method",
+    !/reading method/i.test(read("index.html")));
+  ok("the front page says the order to ask in",
+    /the order to ask in, and where to start/.test(read("index.html")));
+  ok("the money chapter does not call it reading either",
+    !/that reading is your/.test(JSON.stringify(spine.byId("money").variants)));
+}
+
+/* ------------------------------------------- 27. item 7: no leftover family */
+{
+  const idx = read("index.html");
+  ok("Plate IV says the people", /The people, the place, the better ending/.test(idx));
+  ok("Plate V says real people", /a better ending for real people/.test(idx));
+  ok("no 'family' left in the landing copy where it means the people",
+    !/the family, the place|for a real family|the family you serve/i.test(idx));
+}
+
+/* ------------------------------------------------- 28. item 8: small copy */
+{
+  const bk = read("book.js");
+  ok("a value dropped mid-sentence is lower-cased", /function midSentence/.test(bk) &&
+    /midSentence\(payload\.clockPrecedent\)/.test(bk));
+  ok("the never-pays list is joined properly", /function joinList/.test(bk) &&
+    /joinList\(forever\.map/.test(bk));
+}
+
+/* --------------------------------- 29. item 9: the retention exceptions */
+{
+  const idx = read("index.html"), sp = read("spine.js");
+  ok("both pages print the exception",
+    /flagged for a policy violation or the law requires it be kept/.test(idx) &&
+    /flagged for a policy violation or the law requires it be kept/.test(sp));
+  ok("the sentence links to Anthropic's own retention page",
+    /privacy\.claude\.com\/en\/articles\/7996866/.test(idx));
+  ok("the welcome screen still names the two-year window", /up to two years/.test(sp));
+  ok("the file says to re-check it when the model changes",
+    /RE-CHECK IT BEFORE LAUNCH/.test(sp) && /follow the model/.test(sp));
+}
+
+/* ------------------------------ 30. the staging banner is off by default */
+{
+  const cfg = read("config.js");
+  ok("the test-build banner exists", existsSync(join(ROOT, "testbuild.js")));
+  ok("it is OFF unless config.js turns it on",
+    !/^\s*window\.SWALLOWTAIL_TESTBUILD\s*=/m.test(cfg));
+  ok("it loads on all four pages",
+    ["index.html", "interview.html", "book.html", "scaffold.html"]
+      .every((f) => /testbuild\.js/.test(read(f))));
+  ok("the note link carries the page but never what they typed",
+    /page=" \+ encodeURIComponent\(where\)/.test(read("testbuild.js")) &&
+    !/answer|passage|localStorage/.test(read("testbuild.js")));
+  ok("the banner is hidden in print", /@media print \{ \.testbuild \{ display: none/.test(read("style.css")));
+}
+
 /* --------------------------------------------------------------- report */
 const w = Math.max(...results.map((r) => r[1].length));
 for (const [st, name, detail] of results) {

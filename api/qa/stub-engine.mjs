@@ -162,7 +162,6 @@ const server = createServer(async (req, res) => {
         people_pages: pages(find("people"), 3, "The people"),
         place_pages: pages(find("place"), 3, "A day there"),
         ending_pages: pages(find("ending"), 2, "The better ending"),
-        how_to_help: { title: "What you can do", captions: caps(find("money")).slice(0, 2) },
         scaffold_items: ["Walk the site with the parish council.", "Ask the Hexham group what they would do differently."],
       },
     });

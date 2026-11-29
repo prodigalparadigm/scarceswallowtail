@@ -13,6 +13,16 @@
  * section 13 of the brief says to expect exactly that.
  */
 
+/* THE RETENTION SENTENCE IS A PUBLISHED PROMISE AND IT FOLLOWS THE MODEL.
+ * Checked against privacy.claude.com and platform.claude.com on 29 Nov 2026
+ * for the standard commercial Claude API: inputs and outputs deleted within
+ * 30 days except where flagged for a policy violation or required by law,
+ * not used for training, and flagged content kept up to 2 years.
+ *
+ * RE-CHECK IT BEFORE LAUNCH, and again whenever the model in config.mjs
+ * changes - some models carry their own retention requirements, and the
+ * sentence has to follow the model actually in use, not this comment.
+ */
 export const WELCOME = {
   id: "welcome",
   title: "Before we start",
@@ -20,7 +30,7 @@ export const WELCOME = {
   points: [
     "Most teams do this over more than one sitting. You can stop at any point and come back to this browser, and the interview will be where you left it.",
     "Nothing you type is stored on our server. Your answers live in this browser only. You can export them to a file and bring them back, and that file is the only copy that leaves.",
-    "Each answer is sent to Anthropic's API, which writes the next question. Our engine records counts and errors, never what you wrote. Anthropic deletes the request and the reply within thirty days and does not train on them; if their automated safety systems flag something, they may keep it for up to two years.",
+    "Each answer is sent to Anthropic's API, which writes the next question. Our engine records counts and errors, never what you wrote. Anthropic deletes the request and the reply within thirty days, except where a request is flagged for a policy violation or the law requires it be kept, and does not train on them. Flagged content may be kept for up to two years.",
     "Please do not type the names or identifying details of real patients, clients or donors. The people in your book are composites and the tool will keep them that way.",
   ],
 };
@@ -194,7 +204,7 @@ export const CHAPTERS = [
       },
       patronage: {
         question: "Who would you talk to first, and what would you be asking of them?",
-        note: "Roles, not names. “A friend with standing - advice and introductions.” “A family that has given here before - participation.” The tool does not research anyone and does not build dossiers; that reading is your staff's own work. What goes here is only what your own people already know.",
+        note: "Roles, not names. “A friend with standing - advice and introductions.” “A family that has given here before - participation.” The tool does not research anyone and does not build dossiers; that work is your staff's own. What goes here is only what your own people already know.",
         placeholder: "One per line, as a role and what you would ask of it.\nA friend with standing - advice and introductions\nA family that has given here before - participation",
       },
       unsure: {
@@ -248,7 +258,7 @@ export const SCAFFOLD_BASE = {
     ],
   },
   patronage: {
-    heading: "Reading the champion",
+    heading: "Finding your champion",
     /* HER WORDS, VERBATIM. Addendum 2 item 1: do not edit, trim, or fix the
        punctuation. It is static text here, so the hyphens rail never sees it
        and the model is never asked to restate it. The QA harness compares it

@@ -91,6 +91,10 @@
         <p class="iv__chapter">The interview</p>
         <h1 class="iv__q">That is the whole story.</h1>
         <p class="iv__note" id="done-note"></p>
+        <div class="iv__passage" style="margin-top:var(--space-6)">
+          <label for="bk-title">What is this book called?</label>
+          <textarea id="bk-title" rows="1" style="min-height:48px;font-family:var(--font-display)"></textarea>
+        </div>
         <div class="iv__foot">
           <button class="btn" type="button" id="bind">Bind the book</button>
           <button class="btn btn--small btn--quiet" type="button" id="back-edit">Go back and edit a chapter</button>
@@ -116,6 +120,7 @@
 </main>
 
 <script src="config.js"></script>
+<script src="testbuild.js"></script>
 <script type="module" src="interview.js"></script>
 <script>try{navigator.sendBeacon&&navigator.sendBeacon("https://mhzitp8tad.execute-api.us-east-1.amazonaws.com/look?p="+encodeURIComponent(location.pathname))}catch(e){}</script>
 </body></html>

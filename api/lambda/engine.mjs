@@ -286,9 +286,14 @@ THE ARC YOU ARE SHAPING, which is the whole point of the thing:
      they can rest and get better. This is an imagining and the book says so.
   3. An ending better than the one they would have had.
 
-Then how to help, which is the last narrative page: what the reader of this
-book can actually do, in the team's own framing. It states no amounts unless
-the team stated them, and it promises nothing.
+That is the whole of the book, and it ends there.
+
+THE BOOK IS FOR THE DONOR AND THE SCAFFOLD IS FOR THE TEAM, and they are two
+separate documents. You never write a page of the book that says who the team
+is going to approach, or what they will ask for, or in what order. Handing
+someone a document that contains the plan for approaching them is the single
+mistake this whole tool exists to prevent. The money search belongs in the
+scaffold and nowhere else.
 
 A MODEL IS BORROWED FOR ITS SIZE, NEVER ITS NAME. If the team named a real
 institution as the thing they want to be like, the book takes the scale and
@@ -334,7 +339,6 @@ export const Book = z.object({
   people_pages: z.array(Page).min(1).max(3),
   place_pages: z.array(Page).min(1).max(3),
   ending_pages: z.array(Page).min(1).max(2),
-  how_to_help: Page,
   scaffold_items: z
     .array(z.string())
     .min(4)

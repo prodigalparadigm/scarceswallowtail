@@ -1,3 +1,159 @@
+# Addendum 3, item by item
+
+Written after the fourth pass, 29 Nov 2026.
+
+## Must fix
+
+**1. The donor's book and the team's scaffold are two documents now. DONE.**
+You were right about the cause as well as the symptom: the "How to help"
+page was being built from the **money passage**, in both the offline builder
+and the stub, which is why the plan for approaching donors was printing in
+the donor's book.
+
+- `book.html` is the book: cover, the people, a day there, the better ending,
+  the neighbors, the pieces, the clock, about this book, colophon. **It ends
+  there**, and the harness checks that exact order and fails if a money page
+  appears in it.
+- `scaffold.html` is the team's, its own route, its own print button, "For
+  the team, not the donor" on every page and in the bar. The two link to each
+  other and carry the same book.
+- `how_to_help` is **deleted from the schema**, so the model can no longer
+  produce such a page even if asked. The assembly instructions now say the
+  two documents are separate and why.
+- **No closing page addressed to the donor.** Your page list ends at the
+  colophon and says "it ends there", and adding an unasked-for page to a
+  donor-facing document is the worse mistake. Turning one on is a few lines
+  just before the notes page; say the word.
+
+**2. The cover title is no longer cut mid-word. DONE, two ways.** It takes
+the first sentence, then the last clause that fits, then the last whole word -
+never a character count. "A teaching hospital and medical school, in the
+river valley south of t" is now "A teaching hospital and medical school".
+**And the team can type their own** at binding; the box is prefilled with the
+derived one and whatever they write wins.
+
+**3. Pictures stay in their frames. DONE.** The cause: `max-height: 100%` on
+the image resolved against a panel whose own height was indeterminate - the
+panel was a flex item sized by its content, and its content was the image. So
+the image rendered at natural size and spilled. The panel now has a definite
+box and the image is taken out of flow inside it, which fixes every page the
+same way. Measured in the browser: **no image overflows its panel or its page
+on any of the thirteen pages.** Print gets the panel a fixed 70mm height for
+the same reason.
+
+## Fix
+
+**4. The asks page no longer repeats or contradicts itself. DONE.** Roles are
+merged rather than listed once per typed line, their asks collected, and each
+role sits in the section of the **earliest** thing it is asked for. A role
+asked for two things prints once: "A family that has given here before -
+advice, then money". Verified against a deliberately duplicated input.
+
+**5. "14 chapters filed" beside a list of ten. DONE.** It now reads "14
+passages filed across 10 chapters, 3 pieces priced." They are genuinely two
+counts: the precedent files into the inkling, the asks into the money search,
+and each piece files its own.
+
+**6. "Reading" is out of the patronage wording. DONE.** The team page is
+**"Finding your champion"**. The front page now reads: "Patronage gets the
+order to ask in, and where to start: with the people you already know." I
+also took it out of the money chapter's patronage note, which said "that
+reading is your staff's own work". The harness fails on "reading method"
+anywhere in the landing copy.
+
+*Left alone, flagged:* the dossier decline still says "that reading is your
+team's own work". That sentence is the tool **refusing** to do it, which is
+her ruling, not an offer to teach a method. Say if you want it changed too.
+
+**7. Leftover "family". DONE.** Plate IV Caterpillar is "The people, the
+place, the better ending"; Plate V is "a better ending for real people".
+
+**8. Small copy. DONE.** "Theirs took nine years." - a value dropped into the
+middle of one of our sentences is lower-cased unless it looks like a name or
+an acronym, so "NHS funding" survives. And "The land and the faculty for the
+first five years never cover their own costs." - properly joined, stray
+capital gone, and it handles three or more.
+
+**9. The privacy line has its exceptions. DONE.** Both pages now say
+Anthropic "deletes the request and the reply within thirty days, except where
+a request is flagged for a policy violation or the law requires it be kept,
+and does not train on them." The front page links that clause to Anthropic's
+own retention article. The welcome screen keeps the two-year figure for
+flagged content. `spine.js` carries a standing note: **re-check before
+launch, and whenever the model in config.mjs changes, because some models
+carry their own retention requirements and the sentence follows the model.**
+
+---
+
+# The staging plan
+
+**My recommendation: A, and today.** The questions are the thing you do not
+yet know about, and the offline build tests them for nothing. B costs money
+per tester and tests the model's manners, which is a later question.
+
+## What A needs
+
+Items 1 to 3 are done, so what is left is a place to put it and your word.
+
+**The address.** A separate GitHub Pages repo, not the public domain and not
+a branch of anything that could become it:
+
+    prodigalparadigm/scarceswallowtail-staging  ->  prodigalparadigm.github.io/scarceswallowtail-staging
+
+Nothing touches `scarceswallowtail.com` and nothing touches DNS. That origin
+is already on the CORS allowlist in `config.mjs` for when B comes.
+
+**Not indexed.** `interview.html`, `book.html` and `scaffold.html` already
+carry `noindex`. The staging deploy adds a `robots.txt` with `Disallow: /`
+and a `noindex` on `index.html` too. I have not added the robots file yet
+because it should not exist in the real site's repo; it is one file at deploy
+time and I will write it when you pick the address.
+
+**The "test build" line.** Built and **off**. One line in `config.js` turns
+it on; it is sticky at the top of every page, hidden in print, and says:
+"Test build. Nothing here is live, and the project in it is made up."
+
+## Collecting the notes
+
+A tester must not need an account, and we must not need a server.
+
+**Recommended: a form you own** (Google Form, Tally, whatever), linked from
+the banner as "Tell us what confused you". It opens in a new tab, carries
+**which page they were on** and nothing else - never a word they typed - and
+the notes land in one sheet you can read in order. No account for them, no
+address of yours exposed, no infrastructure from us. Paste the URL into
+`config.js` and it is live.
+
+Two alternatives, both worse:
+- *A mailto to your address.* Simplest, but it puts your address on a public
+  page for scrapers, and the brief already ruled out inventing a mailbox.
+- *A note box that saves into their export file.* No third party at all, but
+  it only reaches you if the tester then emails you the file, which most
+  will not.
+
+**What I would ask testers**, since the point is the questions and not the
+polish: where did you stop and have to think; which question did you answer
+with something you then wanted to change; was there a question you did not
+understand; and what did you expect to be asked that you were not.
+
+## What A still does not test
+
+The reflecting interviewer, the draft composite, the chapter spill, and every
+rail that runs on model output. Those are all exercised by the stub and by
+182 offline checks, but no model has run. A tester on A is telling you about
+**the spine**, which is exactly the thing you can still cheaply change.
+
+## If you pick B
+
+Everything in brief section 8 applies and none of it has been done, because
+all of it is yours: a new dedicated key into SSM by your hand, the daily cap
+and per-visitor cap confirmed, the origin allowlist, the rate limit, the kill
+switch, and a spending limit on the key in the Anthropic console. `cd api &&
+infra/deploy.sh` does the rest and refuses to upload if it finds a key in the
+bundle. Then one line in `config.js`.
+
+---
+
 # Addendum 2, item by item
 
 Written after the third pass, 29 Nov 2026. One line per item as asked.
