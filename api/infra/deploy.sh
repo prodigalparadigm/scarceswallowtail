@@ -102,13 +102,23 @@ aws iam put-role-policy --role-name "$ROLE" --policy-name engine-access --policy
   ]}"
 
 say "4/7  bundle"
-( cd lambda && npm install --omit=dev --silent && rm -f ../function.zip && zip -qr ../function.zip . -x 'node_modules/.package-lock.json' )
+# TypeScript sources and declarations are not used at runtime. Dropping them
+# roughly halves the bundle, and it also removes the SDK's own prose about
+# token formats, which is what made the key check below cry wolf.
+( cd lambda && npm install --omit=dev --silent && rm -f ../function.zip && \
+  zip -qr ../function.zip . \
+    -x 'node_modules/.package-lock.json' \
+    -x '*/src/*' -x '*.d.ts' -x '*.d.mts' -x '*.d.cts' -x '*.ts.map' -x '*.md' )
 
 say "4b/7  the key is not in the bundle"
 # Section 11 check 9, run at the one moment it actually matters: after the zip
 # is built and before it is uploaded. A grep of the repo cannot see what npm
 # dragged in.
-if unzip -p function.zip 2>/dev/null | LC_ALL=C grep -qa 'sk-ant-'; then
+# An Anthropic key is sk-ant- followed by about a hundred characters. The
+# bare prefix is NOT enough to match on: the SDK's own docs contain the string
+# "sk-ant-req-..." describing a session token format, and an over-broad check
+# that fires on every deploy is a check nobody reads.
+if unzip -p function.zip 2>/dev/null | LC_ALL=C grep -qaE 'sk-ant-[A-Za-z0-9_-]{24,}'; then
   echo "REFUSING TO DEPLOY: something that looks like an API key is in the bundle."
   rm -f function.zip
   exit 1

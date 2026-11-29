@@ -93,7 +93,7 @@ function ok(name, cond, detail = "") {
       if (e.isDirectory()) { walk(rel); continue; }
       if (!/\.(html|js|mjs|css|json|sh|txt|md)$/.test(e.name)) continue;
       const t = readFileSync(join(ROOT, rel), "utf8");
-      if (/sk-ant-[A-Za-z0-9_-]{8,}/.test(t)) bad.push(rel);
+      if (/sk-ant-[A-Za-z0-9_-]{24,}/.test(t)) bad.push(rel);   // a real key, not the SDK's "sk-ant-req-..." prose
       /* An SSM parameter NAME is fine and expected; a VALUE is not. */
       if (/ANTHROPIC_API_KEY\s*=\s*["'][^"']{12,}/.test(t)) bad.push(rel + " (inline key)");
     }
@@ -652,11 +652,25 @@ const spine = await import(join(ROOT, "spine.js"));
 {
   const cfg = read("config.js");
   ok("the test-build banner exists", existsSync(join(ROOT, "testbuild.js")));
-  ok("it is OFF unless config.js turns it on",
-    !/^\s*window\.SWALLOWTAIL_TESTBUILD\s*=/m.test(cfg));
-  ok("it loads on all four pages",
-    ["index.html", "interview.html", "book.html", "scaffold.html"]
-      .every((f) => /testbuild\.js/.test(read(f))));
+  /* ON for the test build, and the banner says so on every page. At real
+     launch this flips back off, robots.txt is deleted and the noindex comes
+     off index.html - all three together, which is why they are one check. */
+  const testing = /^\s*window\.SWALLOWTAIL_TESTBUILD\s*=/m.test(cfg);
+  const noindexed = /name="robots" content="noindex"/.test(read("index.html"));
+  const disallowed = existsSync(join(ROOT, "robots.txt")) && /Disallow: \//.test(read("robots.txt"));
+  ok("test build, noindex and robots agree with each other",
+    (testing && noindexed && disallowed) || (!testing && !noindexed && !disallowed),
+    `banner=${testing} noindex=${noindexed} robots=${disallowed}`);
+  /* It reads a flag out of config.js, so every page that loads it must load
+     config.js FIRST. index.html did not, and the banner silently never
+     appeared there - on the one page every tester sees. */
+  const pages = ["index.html", "interview.html", "book.html", "scaffold.html"];
+  const wrong = pages.filter((f) => {
+    const t = read(f);
+    const c = t.indexOf('src="config.js"'), b = t.indexOf('src="testbuild.js"');
+    return b < 0 || c < 0 || c > b;
+  });
+  ok("every page loads config.js before testbuild.js", wrong.length === 0, wrong.join(", "));
   ok("the note link carries the page but never what they typed",
     /page=" \+ encodeURIComponent\(where\)/.test(read("testbuild.js")) &&
     !/answer|passage|localStorage/.test(read("testbuild.js")));

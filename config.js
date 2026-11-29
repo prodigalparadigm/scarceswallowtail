@@ -22,3 +22,9 @@ window.SWALLOWTAIL_API = "";
  *
  *   window.SWALLOWTAIL_TESTBUILD = { notes: "https://..." };
  */
+window.SWALLOWTAIL_TESTBUILD = {
+  /* Paste the URL of whatever collects tester notes - a form, not an inbox.
+     Until then the banner still says this is a test build; it just has no
+     link on it. */
+  notes: "",
+};
