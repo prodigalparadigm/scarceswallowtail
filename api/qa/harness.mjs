@@ -256,7 +256,13 @@ const spine = await import(join(ROOT, "spine.js"));
       if (e.name === "node_modules" || e.name === ".git" || e.name === "skeleton_original") continue;
       const rel = join(dir, e.name);
       if (e.isDirectory()) { walk(rel); continue; }
-      if (!/\.(html|js|mjs|css|json)$/.test(e.name)) continue;
+      /* .md and .txt are in this list because they were not, and it cost
+         us: a build transcript written into the repo carried a client's
+         name and a customer's, straight out of the brief's own rails text,
+         and this check walked past it because it only looked at code. The
+         publish was stopped by something else. Prose is where a client's
+         name is most likely to appear, not code. */
+      if (!/\.(html|js|mjs|css|json|md|txt)$/.test(e.name)) continue;
       const t = readFileSync(join(ROOT, rel), "utf8");
       for (const n of names) if (n.test(t)) bad.push(`${rel}: ${n}`);
     }
