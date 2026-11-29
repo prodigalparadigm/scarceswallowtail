@@ -102,7 +102,7 @@ export const CHAPTERS = [
     title: "The place",
     bookTitle: "A day in the finished place",
     question: "Now put that family inside the finished project. What does a day there look like?",
-    note: "The project built, open and working. Walk through one day with the family in it. This is the chapter donors remember, so take your time in it.",
+    note: "The project built, open and working. Walk through one day with the people in it. This is the chapter donors remember, so take your time in it.",
     placeholder: "Morning to evening. What they see, where they go, who they meet, what is different.",
     minChars: 60,
     imagining: true,
@@ -351,6 +351,68 @@ export function payloadFrom(S, titleOverride) {
 
 export const byId = (id) => CHAPTERS.find((c) => c.id === id);
 
+
+
+/* ---------- the draft composite's third rail: invented PROSE ----------
+ * Found on the first real model call, 29 Nov 2026. Asked for a composite
+ * from "they arrive exhausted after a two hour drive, most have a child in
+ * treatment, nobody has told them where to go", the model wrote a true
+ * composite and then added: "They stand in the car park not knowing whether
+ * there is somewhere to sleep, and they are too tired to ask."
+ *
+ * Nothing in that is a number and nothing in it is a proper noun, so both
+ * existing rails passed it. It is still a scene the team never described,
+ * offered back to them as their own, and whatever they do not strike becomes
+ * the book.
+ *
+ * So: the content words of a draft are compared against everything the team
+ * has said. Ordinary function words and obvious inflections are ignored, so
+ * rephrasing survives - "worn out" for "exhausted" costs two words, not a
+ * finding. A whole invented sentence does not survive, because a sentence
+ * carries several content words at once.
+ *
+ * It reports the unseen words, so the retry can name them and a human reading
+ * the log can judge whether the rail was right.
+ */
+const FUNCTION_WORDS = new Set(`
+a an the and or but so then than that this these those there here it its
+is are was were be been being am do does did done have has had having
+i you he she they we them him her us me my your his their our
+of in on at to for from with without by about into onto over under up down
+out off through between across around near not no nor if when while as
+because since until after before again still yet just only even also too
+very much many more most some any each every both all one who whom whose
+which what where how why can could will would shall should may might must
+like get got go goes going come comes came make makes made take takes took
+say says said know knows knew think thinks thought feel feels felt
+day days time times year years thing things way ways people person
+`.trim().split(/\s+/));
+
+/* "arrives" and "arrive" are the same word for this purpose. */
+function stem(w) {
+  return w.replace(/(ing|edly|ed|es|s)$/, "").replace(/(.)\1$/, "$1");
+}
+
+export function unsaidContent(written, said, opts = {}) {
+  if (!written) return [];
+  const seen = new Set();
+  for (const m of String(said).toLowerCase().matchAll(/[a-z][a-z'-]*/g)) {
+    seen.add(m[0]); seen.add(stem(m[0]));
+  }
+  const unseen = [];
+  const counted = new Set();
+  for (const m of String(written).toLowerCase().matchAll(/[a-z][a-z'-]*/g)) {
+    const w = m[0];
+    if (w.length < 4) continue;                 // short words are nearly all function words
+    if (FUNCTION_WORDS.has(w)) continue;
+    if (seen.has(w) || seen.has(stem(w))) continue;
+    if (counted.has(stem(w))) continue;
+    counted.add(stem(w));
+    unseen.push(w);
+  }
+  /* A couple of rephrasings are fine. A scene is not. */
+  return unseen.length >= (opts.tolerance ?? 5) ? unseen : [];
+}
 
 /* ---------- addendum 2 item 5: the money chapter keeps roles, not names ----
    "The money chapter records a role and what is being asked of that role ...

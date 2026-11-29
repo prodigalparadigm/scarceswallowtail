@@ -14,7 +14,7 @@
  * This file holds a URL and NEVER a key. The key lives in SSM and is read by
  * the Lambda at cold start; it is not in this bundle and must never be.
  */
-window.SWALLOWTAIL_API = "";
+window.SWALLOWTAIL_API = "https://0j3kf4xcp4.execute-api.us-east-1.amazonaws.com";
 
 /* The staging banner and the tester's note link. OFF for anything public.
  * For a staging deploy, uncomment and put the URL of whatever collects notes

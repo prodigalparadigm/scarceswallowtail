@@ -394,5 +394,11 @@ market figures and name where that kind of figure is found for that place.
 If the finding is a promise about money being raised: remove it. The tool never
 predicts that funding will arrive.
 
+If the finding is invented prose in a draft composite: those words are not in
+anything the team told you. You added a scene. Cut every sentence that is not
+built out of what they actually said, even if the draft gets shorter and
+plainer. A thin draft they can correct is right; a rich one you invented is a
+fabrication with their name on it.
+
 Write the whole thing again, correctly. Change nothing else.
 `.trim();

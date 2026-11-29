@@ -165,6 +165,10 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
          settled. */
       const okAhead = new Set(ahead);
       clean.also_file = (clean.also_file || []).filter((x) => okAhead.has(x?.chapter));
+      /* The model wrote a draft on the first live call but left `notice` as
+         "none", so the page never told the visitor what the box was. Derived
+         here rather than trusted: if there is a draft, that is the notice. */
+      if (clean.draft_composite && clean.notice === "none") clean.notice = "composite_drafted";
       return { ...clean, usage, retried };
     }
 
@@ -283,11 +287,18 @@ async function runAssemble(payload, note) {
     /* Every caption, title and scaffold item, against everything the team
        typed. The ledger is not checked here because the model never sees it:
        it is built in code from the team's own figures. */
+    /* Built from the SCHEMA's own keys rather than a list written out here.
+       That list still named the chapter by its old name, and the schema was
+       renamed in addendum 1, so for three passes the numbers rail quietly
+       skipped the people pages - the most important pages in the
+       book and the likeliest place for an invented detail about a person.
+       Nothing failed; it just stopped checking. Deriving the keys means a
+       future rename cannot do that again. */
+    const PAGE_KEYS = Object.keys(book).filter((k) => k.endsWith("_pages"));
     const texts = [
       book.title, book.cover_line,
-      ...["family_pages", "place_pages", "ending_pages"].flatMap((k) =>
-        (book[k] || []).flatMap((p) => [p.title, ...p.captions])),
-      book.how_to_help?.title, ...(book.how_to_help?.captions || []),
+      ...PAGE_KEYS.flatMap((k) =>
+        (book[k] || []).flatMap((p) => [p.title, ...(p.captions || [])])),
       ...(book.scaffold_items || []),
     ].filter(Boolean).join("\n");
 
@@ -440,7 +451,7 @@ export async function handler(event) {
         note("money_gate");
         return J(409, {
           error: "story_first",
-          message: "The money chapter does not open yet. Before you ask people for money, you have to have the complete story - go back and fill in the project, the family and the place first.",
+          message: "The money chapter does not open yet. Before you ask people for money, you have to have the complete story - go back and fill in the project, the people and the place first.",
         });
       }
     }

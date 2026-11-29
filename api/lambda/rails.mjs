@@ -227,8 +227,8 @@ export function unsaidProperNouns(written, said) {
    spine.js and only the engine-only half lives here. */
 /* Imported AND re-exported, not just re-exported: `export ... from` does not
    create a local binding, so checkTurn below could not see personNames. */
-import { personNames, looksLikeNameList } from "./spine.mjs";
-export { personNames, looksLikeNameList };
+import { personNames, looksLikeNameList, unsaidContent } from "./spine.mjs";
+export { personNames, looksLikeNameList, unsaidContent };
 
 /* ---------- putting them together ----------
    One pass over what the model produced for a turn. Returns the cleaned object
@@ -275,6 +275,12 @@ export function checkTurn(turn, said, chapterId) {
   if (clean.draft_composite) {
     for (const f of unsaidProperNouns(clean.draft_composite, said)) {
       findings.push({ rule: "invented_detail", field: "draft_composite", value: f.value });
+    }
+    /* And invented PROSE, which carries neither a number nor a proper noun
+       and so walked past both of the rails above. See spine.js. */
+    const words = unsaidContent(clean.draft_composite, said);
+    if (words.length) {
+      findings.push({ rule: "invented_prose", field: "draft_composite", value: words.join(", ") });
     }
   }
   return { clean, findings };

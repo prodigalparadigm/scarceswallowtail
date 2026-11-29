@@ -249,7 +249,7 @@ function renderToc() {
   const n = Object.values(S.answers).filter((a) => (a.passage || "").trim()).length;
   $("side-sub").textContent = n ? `${n} filed. Every passage is editable.` : "Nothing filed yet.";
   $("gate-note").textContent = gated
-    ? "The money chapter opens once the project, the family and the place have something in them. Before you ask people for money, you have to have the complete story."
+    ? "The money chapter opens once the project, the people and the place have something in them. Before you ask people for money, you have to have the complete story."
     : "";
 }
 
@@ -570,7 +570,7 @@ $("bind").addEventListener("click", async () => {
 
   if (passages.length < 3) {
     status.dataset.state = "error";
-    status.textContent = "There is not enough of the story yet. Fill in the project, the family and the place at least.";
+    status.textContent = "There is not enough of the story yet. Fill in the project, the people and the place at least.";
     return;
   }
 

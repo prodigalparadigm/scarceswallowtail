@@ -276,8 +276,12 @@ const spine = await import(join(ROOT, "spine.js"));
     /more than one/i.test(spine.byId("people").question));
   ok("the money gate counts the renamed chapter",
     spine.STORY_CHAPTERS.includes("people") && !spine.STORY_CHAPTERS.includes("family"));
-  const bad = ["index.html", "book.js", "spine.js", "api/lambda/engine.mjs"]
-    .filter((f) => /the family you serve|composite family|family_pages/i.test(read(f)));
+  /* Widened after three of these survived into the engine's own messages:
+     the money gate, the page's gate note, and the place chapter's prompt all
+     still said "the family". Any shipped file, and the phrase itself. */
+  const bad = ["index.html", "book.js", "spine.js", "interview.js",
+               "api/lambda/engine.mjs", "api/lambda/index.mjs"]
+    .filter((f) => /the family you serve|composite family|family_pages|the project, the family|day with the family/i.test(read(f)));
   ok("nothing shipped still says the family where it means the people",
     bad.length === 0, bad.join(", "));
   ok("an interview saved under the old chapter name migrates",
@@ -322,6 +326,43 @@ const spine = await import(join(ROOT, "spine.js"));
       .findings.length === 0);
   ok("the page puts the draft in the editable box and relabels it",
     /A draft composite - what have I got wrong\?/.test(read("interview.js")));
+}
+
+/* The assembly rail must cover every page group the schema defines, derived
+   rather than listed, because a hand-written list silently stopped matching
+   when people_pages was renamed. */
+{
+  const idx = read("api/lambda/index.mjs");
+  ok("the assembly rail derives its page keys from the book it was given",
+    /endsWith\("_pages"\)/.test(idx) && !/"family_pages"/.test(idx));
+  const eng = read("api/lambda/engine.mjs");
+  const schemaKeys = (eng.match(/^\s*(\w+_pages):/gm) || []).map((m) => m.trim().replace(":", ""));
+  ok("every _pages group in the schema is one the rail will reach",
+    schemaKeys.length >= 3, schemaKeys.join(", "));
+}
+
+
+/* ---- the draft composite's third rail: invented prose, found live ---- */
+{
+  const said = "They usually arrive exhausted after a two hour drive, and most of them have a child in treatment. Nobody has told them where to go.";
+  const embroidered = "A family arrives after a two hour drive, worn out. Most of them have a child in treatment. Nobody has told them where to go. They stand in the car park not knowing whether there is somewhere to sleep, and they are too tired to ask.";
+  const faithful = "A family arrives after a two hour drive, exhausted. They have a child in treatment. Nobody has told them where to go.";
+  const rephrased = "A family arrives worn out from a two hour drive. Their child is in treatment. Nobody has told them where to go.";
+
+  ok("an invented scene in a draft is caught", spine.unsaidContent(embroidered, said).length > 0);
+  ok("a faithful draft is not", spine.unsaidContent(faithful, said).length === 0);
+  ok("rephrasing their words is not", spine.unsaidContent(rephrased, said).length === 0);
+  ok("the rail names the words it did not find",
+    spine.unsaidContent(embroidered, said).includes("park"));
+  ok("checkTurn runs it on the draft and only the draft",
+    rails.checkTurn({ draft_composite: embroidered }, said, "people")
+      .findings.some((f) => f.rule === "invented_prose") &&
+    rails.checkTurn({ passage: embroidered }, said, "people")
+      .findings.every((f) => f.rule !== "invented_prose"));
+  ok("the retry tells the model what it added",
+    /invented prose in a draft composite/.test(read("api/lambda/engine.mjs")));
+  ok("a drafted turn always carries its notice, derived not trusted",
+    /clean\.draft_composite && clean\.notice === "none"/.test(read("api/lambda/index.mjs")));
 }
 
 /* ------------------------- 14. addendum 1: one answer, more than one chapter */
@@ -370,9 +411,13 @@ const spine = await import(join(ROOT, "spine.js"));
 /* ------------------------------ 16. the shipped config holds no endpoint */
 {
   const cfg = read("config.js");
-  ok("config.js ships empty, so the site runs offline until she wires it",
-    /window\.SWALLOWTAIL_API = "";/.test(cfg),
-    "config.js still points somewhere - restore it before committing");
+  /* The engine is wired as of 29 Nov 2026. What matters now is that the
+     endpoint is OUR API Gateway and never a local stub left in by accident. */
+  const ep = (cfg.match(/window\.SWALLOWTAIL_API = "([^"]*)"/) || [])[1];
+  ok("the endpoint is either empty or our own API Gateway",
+    ep === "" || /^https:\/\/[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/.test(ep),
+    `endpoint is ${JSON.stringify(ep)} - a stub or a trailing slash will break every call`);
+  ok("no localhost stub left in the shipped config", !/127\.0\.0\.1|localhost/.test(cfg));
   ok("config.js holds no key", !/sk-ant-|apiKey/i.test(cfg));
   ok("the stub engine exists for testing the page without spending",
     existsSync(join(ROOT, "api/qa/stub-engine.mjs")));
