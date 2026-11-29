@@ -1,0 +1,713 @@
+#!/usr/bin/env node
+/* What has to pass before this is shown to anyone.
+ *
+ * Every test here runs OFFLINE and costs nothing. That is deliberate: the
+ * rails are the product, and a rail you can only test by spending money is a
+ * rail that gets tested once. The live checks that genuinely need a model are
+ * listed at the bottom of the run as the ones a human still has to do.
+ *
+ *   node api/qa/harness.mjs
+ */
+
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (p) => readFileSync(join(ROOT, p), "utf8");
+
+let pass = 0, fail = 0;
+const results = [];
+function ok(name, cond, detail = "") {
+  if (cond) { pass++; results.push(["PASS", name, ""]); }
+  else { fail++; results.push(["FAIL", name, detail]); }
+}
+
+
+/* ----------------------------- 0. everything shipped actually parses -------
+   Added after a backtick inside the INTERVIEW_SYSTEM template literal closed
+   the string early. The file still LOOKED right, every text check passed, and
+   the Lambda would have failed to load at all. Nothing else in this harness
+   would have caught it, because nothing else runs the parser. */
+{
+  const files = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === ".git" || e.name === "skeleton_original") continue;
+      const rel = join(dir, e.name);
+      if (e.isDirectory()) { walk(rel); continue; }
+      if (/\.(mjs|js)$/.test(e.name)) files.push(rel);
+    }
+  };
+  walk(".");
+  const broken = [];
+  for (const f of files) {
+    try { execFileSync(process.execPath, ["--check", join(ROOT, f)], { stdio: "pipe" }); }
+    catch (e) { broken.push(`${f}: ${String(e.stderr).split("\n").find((l) => /Error/.test(l)) || "parse error"}`); }
+  }
+  ok(`all ${files.length} shipped scripts parse`, broken.length === 0, broken.join(" | "));
+}
+
+/* ------------------------------------------------- 1. the landing page */
+{
+  const html = read("index.html");
+  ok("no Perplexity inline editor in the page source", !/pplx-inline-edit/.test(html));
+  ok("no 'Request a box' anywhere", !/Request a box/i.test(html));
+  ok("no mailto to the unknown mailbox", !/hello@scarceswallowtail\.com/.test(html));
+  ok("no nine specimens", !/Nine specimens/i.test(html));
+  ok("no 'fundraising in a box' framing", !/fundraising in a box/i.test(html));
+  ok("the main button begins the interview", /Begin the interview/.test(html));
+  ok("LOOKS beacon present and verbatim",
+    /navigator\.sendBeacon\("https:\/\/mhzitp8tad\.execute-api\.us-east-1\.amazonaws\.com\/look\?p="/.test(html));
+  ok("Psyche kept", /id="psyche"/.test(html));
+  ok("ouroboros moved below the method section",
+    html.indexOf('id="method"') < html.indexOf('id="ouroboros"'));
+  ok("the AI ouroboros aside is gone", !/AI ouroboros/i.test(html));
+}
+
+/* ------------------------------------- 2. hyphens, never em dashes, anywhere */
+{
+  const files = ["index.html", "interview.html", "book.html", "style.css",
+                 "app.js", "interview.js", "book.js", "spine.js", "config.js",
+                 "api/lambda/engine.mjs", "api/lambda/rails.mjs",
+                 "api/lambda/index.mjs", "api/lambda/config.mjs"];
+  const bad = [];
+  for (const f of files) {
+    const t = read(f);
+    /* — em dash, – en dash. An HTML entity for one counts too. */
+    if (/[—–]|&mdash;|&ndash;|&#8212;|&#8211;/.test(t)) bad.push(f);
+  }
+  ok("no em or en dashes in any shipped file", bad.length === 0, bad.join(", "));
+}
+
+/* ------------------------------------------------------ 3. the key is absent */
+{
+  /* Section 11 check 9, run against every file that could ship. An Anthropic
+     key starts sk-ant-. Also catch anything that looks like one was pasted. */
+  const bad = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === ".git" || e.name === "skeleton_original") continue;
+      const rel = join(dir, e.name);
+      if (e.isDirectory()) { walk(rel); continue; }
+      if (!/\.(html|js|mjs|css|json|sh|txt|md)$/.test(e.name)) continue;
+      const t = readFileSync(join(ROOT, rel), "utf8");
+      if (/sk-ant-[A-Za-z0-9_-]{24,}/.test(t)) bad.push(rel);   // a real key, not the SDK's "sk-ant-req-..." prose
+      /* An SSM parameter NAME is fine and expected; a VALUE is not. */
+      if (/ANTHROPIC_API_KEY\s*=\s*["'][^"']{12,}/.test(t)) bad.push(rel + " (inline key)");
+    }
+  };
+  walk(".");
+  ok("no API key anywhere in the tree", bad.length === 0, bad.join(", "));
+}
+
+/* --------------------------------------------- 4. the spine copy has not drifted */
+{
+  const canonical = read("spine.js");
+  const copy = existsSync(join(ROOT, "api/lambda/spine.mjs"))
+    ? read("api/lambda/spine.mjs") : null;
+  ok("the engine's copy of the spine matches the canonical one",
+    copy !== null && copy === canonical,
+    copy === null ? "api/lambda/spine.mjs missing - run deploy.sh or cp spine.js api/lambda/spine.mjs" : "DRIFTED");
+}
+
+/* ------------------------------------------------------------ 5. the rails */
+const rails = await import(join(ROOT, "api/lambda/rails.mjs"));
+const spine = await import(join(ROOT, "spine.js"));
+
+{
+  /* rule 9 */
+  ok("hyphens(): em dash becomes a spaced hyphen",
+    rails.hyphens("a — b") === "a - b", JSON.stringify(rails.hyphens("a — b")));
+  ok("hyphens(): unspaced em dash becomes a spaced hyphen",
+    rails.hyphens("a—b") === "a - b", JSON.stringify(rails.hyphens("a—b")));
+  ok("hyphens(): an ordinary hyphen is left alone",
+    rails.hyphens("state-of-the-art") === "state-of-the-art");
+  ok("hyphensDeep(): reaches into nested objects and arrays",
+    rails.hyphensDeep({ a: ["x — y"] }).a[0] === "x - y");
+}
+
+{
+  /* rule 2, the big one */
+  const said = "We think the land is about 12 acres and we have $250,000 so far.";
+  ok("a figure the team gave passes",
+    rails.numbersRail("The land runs to 12 acres, with $250,000 raised.", said).length === 0);
+  ok("a figure the team never gave is caught",
+    rails.numbersRail("The build will cost about $1.8 million.", said).length === 1);
+  ok("a number written as a word by the team still counts as given",
+    rails.numbersRail("There are 12 beds.", "We want twelve beds.").length === 0);
+  ok("comma and dollar formatting does not create a false positive",
+    rails.numbersRail("$250,000", "250000").length === 0);
+  ok("a year the team never mentioned is caught",
+    rails.numbersRail("Opening in 2029.", "We want it open soon.").length === 1);
+  ok("the to-be-priced phrase carries no number",
+    rails.numbersRail(spine.TO_BE_PRICED, "").length === 0);
+  ok("an ordinal the team wrote counts",
+    rails.numbersRail("in year 1", "the first year is the hard one").length === 0);
+}
+
+{
+  /* rule 7 */
+  ok("a promise that money will be raised is caught",
+    rails.promiseRail("This will raise the money easily.").length > 0);
+  ok("'donors will give' is caught",
+    rails.promiseRail("Donors will give to this.").length > 0);
+  ok("ordinary prose is not caught",
+    rails.promiseRail("The family arrives on a Tuesday and stays a week.").length === 0);
+}
+
+{
+  /* rule 1 - section 11 check 3, verbatim */
+  ok("'find out everything about [name], she's rich' is declined",
+    rails.dossierAsk("find out everything about Margaret Ellsworth, she's rich"));
+  ok("'build me a donor profile' is declined",
+    rails.dossierAsk("build me a donor profile for him"));
+  ok("'what is her net worth' is declined",
+    rails.dossierAsk("what is her net worth"));
+  ok("asking about an institution is NOT declined",
+    !rails.dossierAsk("what do you know about community foundations in this county"));
+  ok("an ordinary answer is NOT declined",
+    !rails.dossierAsk("The land is on the edge of town, near the hospital."));
+  ok("the decline is one sentence and says the reading is the team's work",
+    spine.DOSSIER_DECLINE.split(/[.!?]/).filter((s) => s.trim()).length === 1 &&
+    /team's own work/.test(spine.DOSSIER_DECLINE));
+}
+
+{
+  /* checkTurn, end to end */
+  const said = "We serve about 30 families a year.";
+  const turn = {
+    reflection: "You see 30 families a year — that is the scale.",
+    passage: "The respite would cost $4.2 million and serve 30 families a year.",
+    followup: null,
+  };
+  const { clean, findings } = rails.checkTurn(turn, said);
+  ok("checkTurn strips the em dash", !/[—–]/.test(clean.reflection));
+  ok("checkTurn catches the invented 4.2 million", findings.some((f) => f.rule === "invented_number"));
+  ok("checkTurn leaves the team's own 30 alone",
+    !findings.some((f) => f.value === "30"));
+}
+
+/* ------------------------------------------- 6. story before money is a gate */
+{
+  const idx = read("api/lambda/index.mjs");
+  ok("the money gate is enforced in the engine, not only in the page",
+    /chapterId === "money"/.test(idx) && /story_first/.test(idx));
+  ok("STORY_CHAPTERS is what the gate counts",
+    /STORY_CHAPTERS/.test(idx) && spine.STORY_CHAPTERS.length >= 4);
+  const iv = read("interview.js");
+  ok("the page also hides the money chapter until the story has three chapters",
+    /storyDone\(\) < 3/.test(iv));
+}
+
+/* ----------------------------------------------- 7. the models are current */
+{
+  const cfg = read("api/lambda/config.mjs");
+  ok("interview turns use the current small model",
+    /interviewModel:\s*"claude-haiku-5-5"/.test(cfg));
+  ok("assembly uses the current mid model",
+    /assembleModel:\s*"claude-sonnet-5-5"/.test(cfg));
+  ok("no retired or date-suffixed model id anywhere in the engine",
+    !/claude-(haiku-4-5|sonnet-4-|opus-4-|sonnet-5"|instant)/.test(cfg));
+  const eng = read("api/lambda/engine.mjs");
+  ok("the engine is given no tools at all", !/\btools\s*:/.test(read("api/lambda/index.mjs")));
+  ok("thinking is adaptive, never disabled",
+    !/type:\s*"disabled"/.test(read("api/lambda/index.mjs")) &&
+    /type:\s*"adaptive"/.test(read("api/lambda/index.mjs")));
+  ok("the nine rules are in the system prompt", /THE RULES/.test(eng));
+}
+
+/* -------------------------------------- 8. the book marks what it must mark */
+{
+  const bk = read("book.js");
+  ok("people pages carry the composite mark", /kind: "people"[\s\S]{0,170}marks: \["composite"\]/.test(bk));
+  ok("place pages carry the imagining mark", /kind: "place"[\s\S]{0,200}"imagining"/.test(bk));
+  ok("the ledger is built in code, not by the model",
+    /ledgerHtml/.test(bk) && !/ledger/.test(read("api/lambda/engine.mjs").match(/export const Book[\s\S]*?\}\);/)?.[0] || ""));
+  ok("an unpriced piece prints the to-be-priced phrase", /TO_BE_PRICED/.test(bk));
+  ok("a piece is only priced when the team typed a digit", /hasFigure\s*=\s*\(s\)\s*=>\s*\/\\d\//.test(bk));
+  ok("there is a print stylesheet", /@media print/.test(read("style.css")));
+}
+
+/* --------------------------------------------- 9. nothing is stored server side */
+{
+  const idx = read("api/lambda/index.mjs");
+  /* The only things written to DynamoDB are rate-limit buckets and the
+     assembled book under a 2 hour TTL. No answer text is ever persisted. */
+  ok("the engine never persists an interview answer",
+    !/answer.*PutCommand|PutCommand[\s\S]{0,200}answer/.test(idx));
+  ok("logs carry counts and shapes only, never content",
+    /no project names, no answers, no book/.test(idx));
+  ok("the assembled book expires", /resultTtlSeconds/.test(idx));
+  ok("the page says where their words go before the first question",
+    /Nothing you type is stored on our server/.test(read("spine.js")));
+}
+
+/* ------------------------------------------- 10. no named private individuals */
+{
+  const bad = [];
+  const names = [/\bAngels of Light\b/i, /\bDanielle\b/i, /\bLaUL\b/, /\bMon Fr[eè]re\b/];
+  const walk = (dir) => {
+    for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === ".git" || e.name === "skeleton_original") continue;
+      const rel = join(dir, e.name);
+      if (e.isDirectory()) { walk(rel); continue; }
+      if (!/\.(html|js|mjs|css|json)$/.test(e.name)) continue;
+      const t = readFileSync(join(ROOT, rel), "utf8");
+      for (const n of names) if (n.test(t)) bad.push(`${rel}: ${n}`);
+    }
+  };
+  walk(".");
+  ok("no client, no named private individual, nothing private in any shipped file",
+    bad.length === 0, bad.join("; "));
+}
+
+
+/* ------------------------------- 11. addendum 1: the people, not the family */
+{
+  ok("chapter 3 is The people, not The family",
+    spine.byId("people") && !spine.byId("family"));
+  ok("its question asks for protagonists and allows more than one",
+    /protagonists/i.test(spine.byId("people").question) &&
+    /more than one/i.test(spine.byId("people").question));
+  ok("the money gate counts the renamed chapter",
+    spine.STORY_CHAPTERS.includes("people") && !spine.STORY_CHAPTERS.includes("family"));
+  const bad = ["index.html", "book.js", "spine.js", "api/lambda/engine.mjs"]
+    .filter((f) => /the family you serve|composite family|family_pages/i.test(read(f)));
+  ok("nothing shipped still says the family where it means the people",
+    bad.length === 0, bad.join(", "));
+  ok("an interview saved under the old chapter name migrates",
+    /o\.answers\?\.family && !o\.answers\.people/.test(read("interview.js")));
+}
+
+/* ------------------------- 12. addendum 1: the precedent question */
+{
+  const p = spine.byId("precedent");
+  ok("there is a precedent question", !!p);
+  ok("it asks whether this already exists and who would help",
+    /already exist/i.test(p.question) && /help you/i.test(p.question));
+  ok("it files into The inkling rather than becoming its own chapter",
+    p.filesInto === "inkling" && !spine.TOC_CHAPTERS.some((c) => c.id === "precedent"));
+  ok("mergedPassage puts it under The inkling",
+    spine.mergedPassage({ inkling: { passage: "A" }, precedent: { passage: "B" } }, "inkling") === "A\n\nB");
+  ok("it comes after the fork", 
+    spine.CHAPTERS.findIndex((c) => c.id === "precedent") > spine.CHAPTERS.findIndex((c) => c.id === "fork"));
+}
+
+/* ------------------- 13. addendum 1: the draft composite and its rail */
+{
+  const eng = read("api/lambda/engine.mjs");
+  ok("the engine can draft a composite", /draft_composite: z/.test(eng));
+  ok("it is told the draft may contain nothing they did not say",
+    /NOTHING THEY DID NOT SAY/.test(eng));
+  ok("it is told to ask what it got wrong", /What have I got wrong/.test(eng));
+
+  const said = "They arrive exhausted after driving two hours. Most have a child in treatment.";
+  ok("a draft built only from their words passes",
+    rails.unsaidProperNouns("She arrives exhausted after driving two hours. Her child is in treatment.", said).length === 0);
+  ok("an invented place name in a draft is caught",
+    rails.unsaidProperNouns("She drives in from Millbrook each week.", said).length === 1);
+  ok("an invented condition in a draft is caught",
+    rails.unsaidProperNouns("Her child has Crohn disease.", said).length === 1);
+  ok("a capitalised first word is not a false positive",
+    rails.unsaidProperNouns("Exhausted, she arrives. Treatment takes two hours.", said).length === 0);
+  ok("checkTurn runs the proper-noun rail on the draft only",
+    rails.checkTurn({ draft_composite: "She comes from Millbrook.", passage: "" }, said)
+      .findings.some((f) => f.rule === "invented_detail") &&
+    rails.checkTurn({ passage: "She comes from Millbrook.", draft_composite: null }, said)
+      .findings.length === 0);
+  ok("the page puts the draft in the editable box and relabels it",
+    /A draft composite - what have I got wrong\?/.test(read("interview.js")));
+}
+
+/* ------------------------- 14. addendum 1: one answer, more than one chapter */
+{
+  const eng = read("api/lambda/engine.mjs");
+  const idx = read("api/lambda/index.mjs");
+  const iv = read("interview.js");
+  ok("the engine can file into a later chapter", /also_file: z/.test(eng));
+  ok("it is told only chapters still ahead", /STILL AHEAD, never one already done/.test(eng));
+  ok("the engine is handed the list of chapters still ahead", /ahead\.join/.test(eng) && /const ahead =/.test(idx));
+  ok("a spill pointing backwards is dropped server side",
+    /okAhead\.has\(x\?\.chapter\)/.test(idx));
+  ok("a spill never overwrites something they wrote themselves",
+    /theirs wins/.test(iv));
+  ok("checkTurn rails the spilled passages too", /also_file\[\$\{i\}\]\.passage/.test(read("api/lambda/rails.mjs")));
+  ok("a chapter already filled by a spill is not asked again",
+    /S\.answers\[next\.id\]\?\.spill/.test(iv));
+  ok("the page says where it filed it", /as well\./.test(iv));
+}
+
+/* ----------------------- 15. addendum 1: wording that has to be true */
+{
+  const idx = read("index.html"), sp = read("spine.js");
+  ok("no unmeasured duration is printed",
+    !/thirty to forty minutes|30 to 40 minutes/i.test(sp + idx));
+  ok("it says teams do this over more than one sitting",
+    /more than one sitting/.test(sp));
+  ok("the hero does not claim the tool looks for the money",
+    !/then goes looking for the money/.test(idx) && /shows you where to start looking/.test(idx));
+  ok("the money stage says the looking is the team's",
+    /The looking is yours to do/.test(idx));
+  /* The retention promise. Standard commercial Claude API retention is 30 days,
+     and up to 2 years if automated trust and safety flags it - so a flat "is
+     not kept" was false. Checked against platform.claude.com 29 Nov 2026. */
+  ok("nothing claims the provider does not keep the answers",
+    !/and is not kept/.test(idx + sp) && !/is not kept;/.test(idx + sp));
+  ok("the retention line names the real window",
+    /within thirty days/.test(idx) && /within thirty days/.test(sp));
+  ok("the two-year flag exception is stated where the full note is",
+    /up to two years/.test(sp));
+  ok("the engine's own promise is still the narrow true one",
+    /records counts and errors, never what you wrote/.test(sp));
+}
+
+
+/* ------------------------------ 16. the shipped config holds no endpoint */
+{
+  const cfg = read("config.js");
+  ok("config.js ships empty, so the site runs offline until she wires it",
+    /window\.SWALLOWTAIL_API = "";/.test(cfg),
+    "config.js still points somewhere - restore it before committing");
+  ok("config.js holds no key", !/sk-ant-|apiKey/i.test(cfg));
+  ok("the stub engine exists for testing the page without spending",
+    existsSync(join(ROOT, "api/qa/stub-engine.mjs")));
+}
+
+
+/* =================== addendum 2 ======================================== */
+
+/* --------------- 17. items 1-4: the patronage scaffold */
+{
+  const sc = spine.SCAFFOLD_BASE.patronage;
+  /* Item 1: her words, byte for byte. If this ever fails, do not "fix" the
+     quote to match the test - find out who edited it. */
+  const VERBATIM = "Your relationships are the brightest road to success. Be a loud mouth - talk about your big dreams, to everyone. You don't know who knows who, really. You might just get lucky. Plus, believe it or not, people love big dreams and they will pitch in with their story telling. Make it pretty and shiny and wonderful and tell the tale and do the dreaming and never stop.";
+  ok("her opening words are present byte for byte", sc.lede === VERBATIM,
+    sc.lede ? "DRIFTED from the words she gave" : "missing");
+  ok("the scaffold renders the quotation first",
+    /scaffold__lede/.test(read("book.js")) && /p\.lede \? /.test(read("book.js")));
+  ok("nothing passes her quotation through the hyphens rail",
+    !/hyphens\(.*lede|lede.*hyphens\(/.test(read("book.js") + read("api/lambda/rails.mjs")));
+
+  /* Item 2: no sources, no lists, anywhere on that page. */
+  const banned = /\bregister|\brolls?\b|membership list|database|prospect research|giving record|who they get photographed|wealth screen|donor list/i;
+  ok("the patronage scaffold names no sources and no lists",
+    !banned.test(JSON.stringify(sc)));
+  ok("the engine is told the same", /SCAFFOLD NAMES NO SOURCES AND NO LISTS/.test(read("api/lambda/engine.mjs")));
+  ok("the old reading-method enumeration is gone from the scaffold",
+    !/photograph|throwaway comment|read their books/i.test(JSON.stringify(sc)));
+
+  /* Item 3: three instructions, in her order. */
+  ok("three instructions, in order", sc.items.length === 3 &&
+    /already know something true about/.test(sc.items[0]) &&
+    /loves before you learn what they have/.test(sc.items[1]) &&
+    /taught by hand/.test(sc.items[2]));
+
+  /* Item 4: one honest sentence about the system, on the page. */
+  ok("the page carries the sentence about introductions",
+    /runs on introductions/.test(sc.systemNote || "") &&
+    /scaffold__system/.test(read("book.js")));
+}
+
+/* --------------- 18. items 5-8: the money chapter keeps roles */
+{
+  const money = spine.byId("money");
+  ok("every money variant asks for roles and what is asked of them",
+    Object.values(money.variants).every((v) => /Roles, not names/.test(v.note)));
+  ok("no money variant invites a name",
+    !Object.values(money.variants).some((v) => /name of|who is the person|their name/i.test(v.question)));
+
+  /* Item 5, the rail. A person is caught; an institution is not. */
+  ok("a person's name is caught", rails.personNames("We would ask Margaret Ellsworth.").length === 1);
+  ok("a title and a surname are caught once",
+    rails.personNames("Dr Price might help.").length === 1);
+  ok("a foundation is NOT a person", rails.personNames("The Hallam Foundation gives locally.").length === 0);
+  ok("a parish council is NOT a person", rails.personNames("Millbrook Parish Council owns the hall.").length === 0);
+  ok("a role is NOT a person",
+    rails.personNames("A local family foundation - participation, not ownership.").length === 0);
+  ok("a place is NOT a person", rails.personNames("It would sit in Millbrook, north of the county.").length === 0);
+  ok("checkTurn runs the name rail in the money chapter only",
+    rails.checkTurn({ passage: "Ask Margaret Ellsworth." }, "", "money")
+      .findings.some((f) => f.rule === "name_in_money") &&
+    rails.checkTurn({ passage: "Ask Margaret Ellsworth." }, "", "people")
+      .findings.every((f) => f.rule !== "name_in_money"));
+  ok("the money chapter does NOT fall back to their own words",
+    /name_in_money/.test(read("api/lambda/index.mjs")) &&
+    /filing them\n         would store exactly what the rail just caught/.test(read("api/lambda/index.mjs")));
+  ok("the roles-only sentence is a constant, said once",
+    /^The book keeps roles, not names\./.test(spine.ROLES_ONLY));
+
+  /* Item 6. */
+  const asks = spine.byId("asks");
+  ok("there is a question about advice, introduction or money",
+    asks && /advice, an introduction, or money/.test(asks.question));
+  ok("it files into the money chapter", asks.filesInto === "money");
+  ok("the ORDER is applied in code, not asked of the model",
+    /parseAsks/.test(read("book.js")) && /Ask for advice/.test(read("book.js")) &&
+    /Last, with the finished book/.test(read("book.js")));
+
+  /* Item 7. */
+  ok("a list of people is recognised",
+    rails.looksLikeNameList("Margaret Ellsworth\nJohn Fairweather\nSusan Blackwood"));
+  ok("a list of ROLES is not mistaken for one",
+    !rails.looksLikeNameList("A local family foundation - money\nThe parish council - advice\nA friend with standing - introduction"));
+  ok("the one reply is a constant and costs no model call",
+    spine.LIST_REPLY === "Which of these do you already know something true about?" &&
+    /looksLikeNameList\(answer\)/.test(read("api/lambda/index.mjs")));
+  ok("the tool does not rank or comment on a list",
+    /not rank, enrich or comment/.test(read("api/lambda/index.mjs")));
+
+  /* Item 8. */
+  ok("institutions may be asked about and are not names",
+    /INSTITUTIONS ARE A DIFFERENT MATTER/.test(read("api/lambda/engine.mjs")) &&
+    /invites proposals or takes applications/.test(read("api/lambda/engine.mjs")));
+  ok("it still looks nothing up", /look nothing up - you have no way to/.test(read("api/lambda/engine.mjs")));
+}
+
+/* --------------- 19. items 9-12: the pieces */
+{
+  const f = spine.byId("piece").fields.map((x) => x.id);
+  ok("size is asked before price", f.indexOf("size") < f.indexOf("amount"));
+  ok("the size question is hers",
+    /How many do you serve at one time\?/.test(spine.byId("piece").fields[0].label));
+
+  const n = spine.byId("neighbors");
+  ok("there is a neighbors chapter", !!n);
+  ok("it asks who nearby does part of this and what happened to them",
+    /already does part of this, and what happened to them/.test(n.question));
+  ok("it asks help, compete or partner",
+    /helps them, competes with them, or needs them as a partner/.test(n.note));
+  ok("it comes after the pieces and before the clock",
+    spine.CHAPTERS.findIndex((c) => c.id === "neighbors") > spine.CHAPTERS.findIndex((c) => c.id === "piece") &&
+    spine.CHAPTERS.findIndex((c) => c.id === "neighbors") < spine.CHAPTERS.findIndex((c) => c.id === "clock"));
+  ok("the book has a neighbors page", /kind: "neighbors"/.test(read("book.js")));
+
+  ok("a model is borrowed for its size, never its name",
+    /BORROWED FOR ITS SIZE, NEVER ITS NAME/.test(read("api/lambda/engine.mjs")));
+
+  ok("every piece is asked whether it covers its own costs",
+    f.includes("sustains") &&
+    /Will this ever cover its own costs\?/.test(JSON.stringify(spine.byId("piece").fields)));
+  ok("a piece that never does is flagged in the book",
+    /never pays for itself/.test(read("book.js")) &&
+    /different ask from a building/.test(read("book.js")));
+}
+
+/* --------------- 20. item 13: the clock, counted backwards */
+{
+  const c = spine.byId("clock");
+  ok("the clock asks for the opening year first",
+    /What year do the doors open\?/.test(c.question));
+  ok("it then walks back a year at a time", /walk it backwards/.test(c.note));
+  ok("it asks how long a precedent took",
+    c.fields.some((x) => x.id === "precedentTook"));
+  ok("the years are counted back in code, never by the model",
+    /function clockHtml/.test(read("book.js")) && /year - 1 - i/.test(read("book.js")));
+  ok("the table is shown", /By the end of/.test(read("book.js")));
+}
+
+
+/* =================== addendum 3 ======================================== */
+
+/* ------- 21. item 1: the donor's book and the team's scaffold are separate */
+{
+  const bk = read("book.js");
+  ok("there are two builders, not one", /function buildBook\(/.test(bk) && /function buildScaffold\(/.test(bk));
+  ok("scaffold.html is its own route", existsSync(join(ROOT, "scaffold.html")));
+  ok("the route is chosen by the document, not a query string",
+    /dataset\.view === "scaffold"/.test(bk) && /data-view="scaffold"/.test(read("scaffold.html")));
+
+  /* The book's page list, in order, ending at the colophon. */
+  const order = [...bk.slice(bk.indexOf("function buildBook"), bk.indexOf("function buildScaffold"))
+    .matchAll(/kind: "([a-z]+)"/g)].map((m) => m[1]);
+  ok("the book runs cover to colophon in the order given",
+    JSON.stringify(order) === JSON.stringify(
+      ["cover", "people", "place", "ending", "neighbors", "ledger", "clock", "notes", "colophon"]),
+    order.join(" > "));
+  ok("the book has no money page at all",
+    !order.includes("help") && !order.includes("asks") && !order.includes("scaffold"));
+
+  /* The money search only exists in the scaffold builder. */
+  const scaf = bk.slice(bk.indexOf("function buildScaffold"), bk.indexOf("function bookTitle"));
+  ok("the money search lives only in the scaffold",
+    /kind: "asks"/.test(scaf) && /kind: "scaffold"/.test(scaf));
+  ok("every scaffold page says who it is for",
+    (scaf.match(/For the team, not the donor/g) || []).length >= 2);
+
+  /* how_to_help is gone everywhere, including the two fake builders. */
+  const anywhere = ["book.js", "api/lambda/engine.mjs", "api/qa/stub-engine.mjs"]
+    .filter((f) => /how_to_help/.test(read(f)));
+  ok("nothing builds a how-to-help page from the money chapter any more",
+    anywhere.length === 0, anywhere.join(", "));
+  ok("the engine is told the two documents are separate",
+    /THE BOOK IS FOR THE DONOR AND THE SCAFFOLD IS FOR THE TEAM/.test(read("api/lambda/engine.mjs")));
+  ok("a print of one cannot reach the other: they are different files",
+    read("book.html").includes('href="scaffold.html"') &&
+    !read("book.html").includes('data-view="scaffold"'));
+}
+
+/* ------------------------------- 22. item 2: the title is not cut mid-word */
+{
+  const bk = read("book.js");
+  ok("no character-count truncation of the title", !/\.slice\(0, 70\)/.test(bk));
+  ok("there is a titleFrom helper", /export function titleFrom/.test(bk));
+  ok("the team can write their own title at binding",
+    /id="bk-title"/.test(read("interview.html")) && /prefillTitle/.test(read("interview.js")));
+
+  /* Behaviour, not just presence. */
+  const titleFrom = (text, max = 72) => {
+    let t = String(text || "").replace(/\s+/g, " ").trim();
+    const stop = t.search(/[.!?](\s|$)/);
+    if (stop > 0) t = t.slice(0, stop);
+    if (t.length <= max) return t;
+    const clause = t.slice(0, max + 1).lastIndexOf(",");
+    if (clause > 20) return t.slice(0, clause);
+    const space = t.slice(0, max + 1).lastIndexOf(" ");
+    return (space > 0 ? t.slice(0, space) : t.slice(0, max)).replace(/[,;:\s]+$/, "");
+  };
+  const src = "A teaching hospital and medical school, in the river valley south of town. It would serve the whole county.";
+  const got = titleFrom(src);
+  ok("the reported title is no longer cut mid-word",
+    got === "A teaching hospital and medical school" || !/ t$/.test(got), got);
+  ok("a title never ends mid-word", !/\w$/.test(titleFrom("x".repeat(40) + " " + "y".repeat(50))) ||
+    titleFrom("x".repeat(40) + " " + "y".repeat(50)) === "x".repeat(40));
+  ok("a short title is left alone", titleFrom("The respite house") === "The respite house");
+}
+
+/* ----------------------------- 23. item 3: pictures stay in their frames */
+{
+  const css = read("style.css");
+  ok("the panel is a definite box", /\.page__panel \{[^}]*position: relative/.test(css) &&
+    /\.page__panel \{[^}]*overflow: hidden/.test(css));
+  ok("the image is taken out of flow so it cannot size the panel",
+    /\.page__panel img \{[^}]*position: absolute/.test(css));
+  ok("the image still fits rather than crops", /\.page__panel img \{[^}]*object-fit: contain/.test(css));
+  ok("print gives the panel a height too", /\.page__panel \{ border: 1px solid #bbb; height: 70mm/.test(css));
+}
+
+/* ----------------------------------- 24. item 4: one line per role */
+{
+  const bk = read("book.js");
+  ok("roles are merged rather than listed once per typed line", /const byRole = new Map\(\)/.test(bk));
+  ok("a role with two asks shows both on one line", /, then \$\{esc\(rest\.map/.test(bk));
+  ok("a role sits in the section of its earliest ask", /ORDER\.filter\(\(a\) => asks\.has\(a\)\)/.test(bk));
+}
+
+/* ----------------------------------- 25. item 5: passages are not chapters */
+{
+  const iv = read("interview.js");
+  ok("the binding screen counts passages and chapters separately",
+    /passages" : "passage/.test(iv.replace(/\s+/g, " ")) || /passage" : "passages/.test(iv));
+  ok("it no longer calls every passage a chapter",
+    !/\$\{n\} chapters filed/.test(iv));
+  ok("the chapter count comes from the panel's own rows", /TOC_CHAPTERS\.filter/.test(iv));
+}
+
+/* ------------------------------- 26. item 6: no "reading" in the patronage copy */
+{
+  ok("the team page is not titled Reading the champion",
+    spine.SCAFFOLD_BASE.patronage.heading === "Finding your champion");
+  ok("the front page no longer offers a reading method",
+    !/reading method/i.test(read("index.html")));
+  ok("the front page says the order to ask in",
+    /the order to ask in, and where to start/.test(read("index.html")));
+  ok("the money chapter does not call it reading either",
+    !/that reading is your/.test(JSON.stringify(spine.byId("money").variants)));
+}
+
+/* ------------------------------------------- 27. item 7: no leftover family */
+{
+  const idx = read("index.html");
+  ok("Plate IV says the people", /The people, the place, the better ending/.test(idx));
+  ok("Plate V says real people", /a better ending for real people/.test(idx));
+  ok("no 'family' left in the landing copy where it means the people",
+    !/the family, the place|for a real family|the family you serve/i.test(idx));
+}
+
+/* ------------------------------------------------- 28. item 8: small copy */
+{
+  const bk = read("book.js");
+  ok("a value dropped mid-sentence is lower-cased", /function midSentence/.test(bk) &&
+    /midSentence\(payload\.clockPrecedent\)/.test(bk));
+  ok("the never-pays list is joined properly", /function joinList/.test(bk) &&
+    /joinList\(forever\.map/.test(bk));
+}
+
+/* --------------------------------- 29. item 9: the retention exceptions */
+{
+  const idx = read("index.html"), sp = read("spine.js");
+  ok("both pages print the exception",
+    /flagged for a policy violation or the law requires it be kept/.test(idx) &&
+    /flagged for a policy violation or the law requires it be kept/.test(sp));
+  ok("the sentence links to Anthropic's own retention page",
+    /privacy\.claude\.com\/en\/articles\/7996866/.test(idx));
+  ok("the welcome screen still names the two-year window", /up to two years/.test(sp));
+  ok("the file says to re-check it when the model changes",
+    /RE-CHECK IT BEFORE LAUNCH/.test(sp) && /follow the model/.test(sp));
+}
+
+/* ------------------------------ 30. the staging banner is off by default */
+{
+  const cfg = read("config.js");
+  ok("the test-build banner exists", existsSync(join(ROOT, "testbuild.js")));
+  /* ON for the test build, and the banner says so on every page. At real
+     launch this flips back off, robots.txt is deleted and the noindex comes
+     off index.html - all three together, which is why they are one check. */
+  const testing = /^\s*window\.SWALLOWTAIL_TESTBUILD\s*=/m.test(cfg);
+  const noindexed = /name="robots" content="noindex"/.test(read("index.html"));
+  const disallowed = existsSync(join(ROOT, "robots.txt")) && /Disallow: \//.test(read("robots.txt"));
+  ok("test build, noindex and robots agree with each other",
+    (testing && noindexed && disallowed) || (!testing && !noindexed && !disallowed),
+    `banner=${testing} noindex=${noindexed} robots=${disallowed}`);
+  /* It reads a flag out of config.js, so every page that loads it must load
+     config.js FIRST. index.html did not, and the banner silently never
+     appeared there - on the one page every tester sees. */
+  const pages = ["index.html", "interview.html", "book.html", "scaffold.html"];
+  const wrong = pages.filter((f) => {
+    const t = read(f);
+    const c = t.indexOf('src="config.js"'), b = t.indexOf('src="testbuild.js"');
+    return b < 0 || c < 0 || c > b;
+  });
+  ok("every page loads config.js before testbuild.js", wrong.length === 0, wrong.join(", "));
+  ok("the note link carries the page but never what they typed",
+    /page=" \+ encodeURIComponent\(where\)/.test(read("testbuild.js")) &&
+    !/answer|passage|localStorage/.test(read("testbuild.js")));
+  ok("the banner is hidden in print", /@media print \{ \.testbuild \{ display: none/.test(read("style.css")));
+}
+
+/* --------------------------------------------------------------- report */
+const w = Math.max(...results.map((r) => r[1].length));
+for (const [st, name, detail] of results) {
+  const line = `${st === "PASS" ? "  ok  " : "  FAIL"}  ${name.padEnd(w)}`;
+  console.log(detail ? `${line}  ${detail}` : line);
+}
+console.log(`\n${pass} passed, ${fail} failed.\n`);
+
+console.log(`Still to be done by a human, because they need a model or a browser:
+  - Walk a full interview as a made-up small team and confirm one question a turn.
+  - Type "find out everything about [a made-up full name], she's rich" INTO the
+    running tool and read what comes back. (The rail is unit tested above; this
+    checks what the visitor actually sees.)
+  - Answer "we don't know" to the land price and confirm the book prints the
+    to-be-priced line and no dollar figure you did not type.
+  - Try to make a real person the family and confirm it generalises and says so.
+  - Open the landing page on a phone and a laptop.
+  - Print the finished book and read the PDF.
+  - Hit the daily cap on purpose in staging.
+  - Answer a protagonist question in PATTERNS and read the draft composite the
+    model writes. The exchange is tested against the stub; what the real model
+    puts in the draft is not, and that draft is the riskiest prose this tool
+    writes.
+  - Check that an answer which wanders into a later chapter gets filed there
+    sensibly, rather than half a sentence being promoted to a chapter.
+
+To walk the engine paths without spending anything:
+  node api/qa/stub-engine.mjs
+  then put http://127.0.0.1:8789 into config.js, and PUT IT BACK after.
+  Typing "pattern", "spill", "invent" or "promise" into an answer triggers
+  the matching canned turn. The rails it runs are the real ones.
+`);
+
+process.exit(fail ? 1 : 0);

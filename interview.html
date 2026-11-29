@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The interview - Scarce Swallowtail</title>
+<meta name="description" content="One question at a time, until your project is a book.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=gambetta@400,500,600,401&f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="header" id="top">
+  <div class="wrap header__inner">
+    <a class="wordmark" href="index.html" aria-label="Scarce Swallowtail, home">Scarce <em>Swallowtail</em></a>
+    <nav aria-label="Primary">
+      <ul class="nav" role="list">
+        <li><a href="index.html">The front page</a></li>
+      </ul>
+    </nav>
+    <span class="iv__count" id="engine-state" aria-live="polite"></span>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <div class="iv">
+
+    <!-- ---------------- the stage ---------------- -->
+    <section class="iv__stage" aria-labelledby="q-title">
+
+      <!-- welcome -->
+      <div id="welcome">
+        <p class="iv__chapter">Before we start</p>
+        <h1 id="q-title" class="iv__q">This is an interview, not a form.</h1>
+        <div class="iv__note" id="welcome-points"></div>
+        <div class="iv__foot">
+          <button class="btn" type="button" id="begin">Start the first question</button>
+          <button class="btn btn--small btn--quiet" type="button" id="resume" hidden>Pick up where I left off</button>
+        </div>
+      </div>
+
+      <!-- a question -->
+      <div id="turn" hidden>
+        <p class="iv__chapter" id="t-chapter"></p>
+        <h1 class="iv__q" id="t-question"></h1>
+        <p class="iv__note" id="t-note"></p>
+
+        <!-- the fork is a choice plus prose, so the tool never has to guess
+             which one they meant -->
+        <div id="t-fork" class="iv__foot" hidden role="group" aria-label="Which kind of project">
+          <button class="btn btn--small btn--quiet" type="button" data-fork="barnraising">A barn-raising</button>
+          <button class="btn btn--small btn--quiet" type="button" data-fork="patronage">Medieval prince stuff</button>
+          <button class="btn btn--small btn--quiet" type="button" data-fork="unsure">Not sure yet</button>
+        </div>
+
+        <!-- the per-piece sub-form -->
+        <div id="t-fields" hidden></div>
+
+        <form class="iv__form" id="t-form">
+          <label class="skip" for="t-input">Your answer</label>
+          <textarea class="iv__input" id="t-input" autocomplete="off" spellcheck="true"></textarea>
+          <div class="iv__foot">
+            <button class="btn" type="submit" id="t-send">Send</button>
+            <button class="btn btn--small btn--quiet" type="button" id="t-skip">Skip this one</button>
+            <span class="iv__count" id="t-count"></span>
+          </div>
+          <p class="iv__status" id="t-status" role="status" aria-live="polite"></p>
+        </form>
+
+        <!-- what came back -->
+        <div class="iv__reflect" id="t-reflect" hidden>
+          <h3>What I heard</h3>
+          <p id="t-reflection"></p>
+          <div class="iv__passage">
+            <label for="t-passage" id="t-passage-label">Filed for the book - edit it until it is right</label>
+            <textarea id="t-passage"></textarea>
+          </div>
+          <div class="iv__flag" id="t-flag" hidden></div>
+          <div class="iv__foot">
+            <button class="btn" type="button" id="t-next">That's right, next question</button>
+            <button class="btn btn--small btn--quiet" type="button" id="t-redo">Let me answer again</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- done -->
+      <div id="done" hidden>
+        <p class="iv__chapter">The interview</p>
+        <h1 class="iv__q">That is the whole story.</h1>
+        <p class="iv__note" id="done-note"></p>
+        <div class="iv__passage" style="margin-top:var(--space-6)">
+          <label for="bk-title">What is this book called?</label>
+          <textarea id="bk-title" rows="1" style="min-height:48px;font-family:var(--font-display)"></textarea>
+        </div>
+        <div class="iv__foot">
+          <button class="btn" type="button" id="bind">Bind the book</button>
+          <button class="btn btn--small btn--quiet" type="button" id="back-edit">Go back and edit a chapter</button>
+        </div>
+        <p class="iv__status" id="done-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- ---------------- the book filling in ---------------- -->
+    <aside class="iv__side" aria-labelledby="side-title">
+      <h2 id="side-title">The book so far</h2>
+      <p id="side-sub">Nothing filed yet.</p>
+      <ol class="toc" id="toc"></ol>
+      <div class="iv__tools">
+        <button class="btn btn--small btn--quiet" type="button" id="export">Export to a file</button>
+        <button class="btn btn--small btn--quiet" type="button" id="import">Bring a file back</button>
+        <button class="btn btn--small btn--quiet" type="button" id="wipe">Erase everything</button>
+        <input type="file" id="file" accept="application/json" hidden>
+      </div>
+      <p class="iv__gate" id="gate-note"></p>
+    </aside>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script src="testbuild.js"></script>
+<script type="module" src="interview.js"></script>
+<script>try{navigator.sendBeacon&&navigator.sendBeacon("https://mhzitp8tad.execute-api.us-east-1.amazonaws.com/look?p="+encodeURIComponent(location.pathname))}catch(e){}</script>
+</body></html>

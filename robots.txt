@@ -1,0 +1,11 @@
+# Scarce Swallowtail - TEST BUILD
+#
+# This is a working build put up so people can try the interview and say what
+# confused them. It is not the finished site and it should not be indexed or
+# quoted while it says so.
+#
+# DELETE THIS FILE AT REAL LAUNCH. It is the one piece of staging furniture
+# that lives in the real repo, and leaving it in place would keep the finished
+# site out of every search result.
+User-agent: *
+Disallow: /

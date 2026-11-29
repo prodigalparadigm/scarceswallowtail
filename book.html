@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The book - Scarce Swallowtail</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=gambetta@400,500,600,401&f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bk">
+  <div class="bk__bar">
+    <a class="wordmark" href="index.html" aria-label="Scarce Swallowtail, home">Scarce <em>Swallowtail</em></a>
+    <span class="bk__which">The book, for the donor</span>
+    <div class="bk__bar-tools">
+      <button class="btn btn--small btn--quiet" type="button" id="print">Print or save as PDF</button>
+      <button class="btn btn--small btn--quiet" type="button" id="all">Show every page</button>
+      <a class="btn btn--small btn--quiet" id="to-scaffold" href="scaffold.html">The team's scaffold</a>
+      <a class="btn btn--small btn--quiet" href="interview.html">Back to the interview</a>
+    </div>
+  </div>
+
+  <div class="bk__deck" id="deck">
+    <div class="page">
+      <p class="page__kicker">Binding</p>
+      <h1 class="page__title" id="boot-title">Reading the whole thing...</h1>
+      <p class="page__body" id="boot-note">This takes under a minute. It reads every chapter once and lays the book out.</p>
+    </div>
+  </div>
+
+  <nav class="bk__nav" aria-label="Pages">
+    <button class="btn btn--small btn--quiet" type="button" id="prev">&larr; Back</button>
+    <span class="bk__where" id="where"></span>
+    <button class="btn btn--small btn--quiet" type="button" id="next">Turn &rarr;</button>
+  </nav>
+</div>
+
+<script src="config.js"></script>
+<script src="testbuild.js"></script>
+<script type="module" src="book.js"></script>
+<script>try{navigator.sendBeacon&&navigator.sendBeacon("https://mhzitp8tad.execute-api.us-east-1.amazonaws.com/look?p="+encodeURIComponent(location.pathname))}catch(e){}</script>
+</body></html>

@@ -1,0 +1,16 @@
+# Generated at build time from the canonical spine.js at the repo root.
+# Never edit it there; edit spine.js.
+api/lambda/spine.mjs
+
+# Never committed, never bundled, never printed.
+api/lambda/node_modules/
+api/.endpoint
+*.zip
+.DS_Store
+
+# The delivered Perplexity skeleton, kept on disk as the record of what
+# arrived so the diff against it can be read. NOT committed and NOT published:
+# its index.html still contains the 440-line `data-pplx-inline-edit` block,
+# and anything in this repo is one GitHub Pages setting away from being served.
+# The canonical copy is the zip in Downloads. Nothing has been deleted.
+skeleton_original/
