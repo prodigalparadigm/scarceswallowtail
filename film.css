@@ -111,10 +111,28 @@
                 color: var(--color-text-muted); opacity: 0.72;
                 max-width: 54ch; }
 
+/* --- the map's routes ---
+   One stroke per path, drawn in order after the full plate has arrived, so
+   the trek reads as four journeys to one place rather than four lines that
+   were always there. Ported from the first cut; the colour is the house
+   accent rather than the reference's rust. --- */
+.routes { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.routes path { fill: none; stroke: var(--color-primary); stroke-width: 5;
+               stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1;
+               opacity: 0.9; }
+.scene.on .routes path { animation: draw 2.4s ease forwards; }
+.scene.on .routes path:nth-child(1) { animation-delay: 2.2s; }
+.scene.on .routes path:nth-child(2) { animation-delay: 3.0s; }
+.scene.on .routes path:nth-child(3) { animation-delay: 3.8s; }
+.scene.on .routes path:nth-child(4) { animation-delay: 4.6s; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
 /* --- item 8: with reduced motion there is no drift and no fade, and the
        person steps through by hand. --- */
 @media (prefers-reduced-motion: reduce) {
   .scene { transition: none; }
+  /* The routes do not draw themselves; they are simply already there. */
+  .scene.on .routes path { animation: none; stroke-dashoffset: 0; }
   .scene.on .kb,
   .scene.on .kb img.p,
   .scene.card.on > * { animation: none !important; }

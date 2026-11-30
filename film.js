@@ -70,6 +70,24 @@ function scoreFadeOut() {
 }
 
 /* ---------------------------------------------------------------- build */
+
+/* A scene may draw ROUTES over its plate: one stroke per path, drawn in
+ * order, which is how the map shows that every hospital is a trek. The key
+ * is `routes` and NOT `lines`, because `lines` is already this scene's
+ * captions and the two would silently overwrite each other.
+ *
+ * Only a scene that ships them gets them. Nothing is invented: a generated
+ * film has no routes, because nobody has drawn its map.
+ */
+function routesSvg(s) {
+  const r = s.routes;
+  if (!r || !Array.isArray(r.paths) || !r.paths.length) return "";
+  const paths = r.paths
+    .map((d) => `<path pathLength="1" d="${esc(d)}"/>`).join("");
+  return `<svg class="routes" viewBox="${esc(r.viewBox || "0 0 1800 1200")}"` +
+    ` preserveAspectRatio="xMidYMid slice" aria-hidden="true">${paths}</svg>`;
+}
+
 function sceneHtml(s) {
   if (s.kind === "title") {
     return `<section class="scene card">
@@ -95,6 +113,7 @@ function sceneHtml(s) {
     <div class="kb">
       ${s.empty ? `<img class="s" src="${esc(s.empty)}" alt="">` : ""}
       <img class="p" src="${esc(s.full)}" alt="${esc(s.alt || s.label || "")}">
+      ${routesSvg(s)}
     </div></section>`;
 }
 

@@ -1021,6 +1021,42 @@ const scenes = await import(join(ROOT, "scenes.js"));
     /payload\.film\?\.length/.test(sj));
 }
 
+/* =============== the map's routes ====================================== */
+{
+  const exj = JSON.parse(read("examples/mon-frere.json"));
+  const map = (exj.film || []).find((x) => x.label === "The neighbors");
+  const fj3 = read("film.js"), fc2 = read("film.css");
+
+  ok("the map scene ships its routes", !!map && !!map.routes);
+  ok("there is one route per village, four in all",
+    map?.routes?.paths?.length === 4, String(map?.routes?.paths?.length));
+  ok("every route is a path command, not prose",
+    (map?.routes?.paths || []).every((d) => /^M[\d\s.]+Q[\d\s.]+$/.test(d)));
+
+  /* THE COLLISION THIS GUARDS: `lines` is already the captions. If the
+     routes were ever put under `lines` the captions would vanish and the
+     drawing would be fed sentences. They are separate keys, and the map
+     scene has to carry BOTH. */
+  ok("the routes do not sit under the captions key",
+    Array.isArray(map?.lines) && map.lines.length > 0 && !Array.isArray(map?.routes));
+  ok("the map still has its captions as well as its routes",
+    (map?.lines || []).length === 2 && (map?.routes?.paths || []).length === 4);
+
+  ok("the player draws them", /function routesSvg/.test(fj3) &&
+    /class="routes"/.test(fj3) && /routesSvg\(s\)/.test(fj3));
+  ok("a scene with no routes draws nothing",
+    /if \(!r \|\| !Array\.isArray\(r\.paths\) \|\| !r\.paths\.length\) return "";/.test(fj3));
+
+  /* Nothing is invented: a generated film has no map, so it has no routes. */
+  ok("scenesFrom never invents routes", !/routes/.test(read("scenes.js")));
+
+  ok("the routes are drawn in order, one stroke at a time",
+    /\.routes path \{/.test(fc2) && /nth-child\(4\) \{ animation-delay/.test(fc2) &&
+    /@keyframes draw/.test(fc2));
+  ok("with reduced motion the routes are simply already there",
+    /\.scene\.on \.routes path \{ animation: none; stroke-dashoffset: 0; \}/.test(fc2));
+}
+
 /* =============== the score ============================================= */
 {
   const fh = read("film.html"), fj2 = read("film.js"), fc = read("film.css");

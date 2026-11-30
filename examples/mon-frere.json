@@ -162,7 +162,7 @@
       "alt": "Seen from behind, she writes columns of figures by the light of a small oil lamp, books stacked beside her.",
       "lines": [
         "In her second year she does the arithmetic: what she will owe, what a primary care doctor earns, how long that takes.",
-        "She chooses a specialty that pays."
+        "Her town still has no doctor."
       ],
       "marks": [
         "composite"
@@ -185,7 +185,7 @@
         "composite"
       ],
       "move": {
-        "from": 1.0,
+        "from": 1,
         "to": 1.09,
         "ox": "78%",
         "oy": "40%"
@@ -220,10 +220,19 @@
       ],
       "marks": [],
       "move": {
-        "from": 1.0,
+        "from": 1,
         "to": 1.06,
         "ox": "50%",
         "oy": "48%"
+      },
+      "routes": {
+        "viewBox": "0 0 1800 1200",
+        "paths": [
+          "M250 215 Q520 300 895 560",
+          "M1540 215 Q1280 330 925 560",
+          "M275 860 Q560 800 890 590",
+          "M1575 905 Q1300 820 930 590"
+        ]
       }
     },
     {
@@ -272,7 +281,7 @@
       "alt": "Jack sits facing an older doctor seated at the same height. A younger doctor and two students with notebooks stand beside them.",
       "lines": [
         "A small teaching team comes in, and it is all above board.",
-        "Dr. Perkins is the doctor who left."
+        "\"Hi, I’m Dr. Perkins, and this is Dr. Guest, our resident, and these are two of our medical students."
       ],
       "marks": [
         "composite",
@@ -296,7 +305,7 @@
         "imagining"
       ],
       "move": {
-        "from": 1.0,
+        "from": 1,
         "to": 1.07,
         "ox": "50%",
         "oy": "55%"
@@ -308,8 +317,8 @@
       "empty": "examples/mon-frere-film/img/s08.webp",
       "alt": "Jack, lighter and upright, walks up a steep autumn hill path above a river valley with swallowtails around him.",
       "lines": [
-        "He has lost his extra weight.",
-        "The knee replacement \"that was on his horizon 10 years ago is no longer.\""
+        "He is \"still working and he’s been promoted twice,\" and says of himself, \"intellectually, I feel like I’m in my 20s, my brain is really clicking now.\"",
+        "His family and coworkers noticed the change before he did and asked what he was doing differently."
       ],
       "marks": [
         "composite",
@@ -317,7 +326,7 @@
       ],
       "move": {
         "from": 1.08,
-        "to": 1.0,
+        "to": 1,
         "ox": "48%",
         "oy": "40%"
       }
