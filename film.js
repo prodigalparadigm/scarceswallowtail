@@ -27,6 +27,48 @@ const MARKS = {
 const DUR = 11000;
 let SCENES = [], at = -1, playing = false, timer = null, lineTimer = null;
 
+/* ---------------------------------------------------------------- score
+ *
+ * Erik Satie, Gymnopedie No. 1, public domain. It behaves like a score and
+ * not like a widget: it NEVER starts by itself, only a Play press starts it,
+ * and stepping through by hand stays silent. One pass outlasts the film, so
+ * there is no loop; the fade carries the end card.
+ *
+ * Every volume write is wrapped because iOS ignores them and throws on some
+ * versions, and play() returns a promise that rejects when the browser has
+ * not seen a gesture yet. A silent film is a disappointment; a thrown error
+ * in the middle of the player is a broken one.
+ */
+const score = $("score");
+let fadeTimer = null;
+
+function scoreGo(reset) {
+  if (!score) return;
+  try {
+    clearInterval(fadeTimer);
+    if (reset) score.currentTime = 0;
+    try { score.volume = 0.45; } catch (e) {}
+    const pr = score.play();
+    if (pr && pr.catch) pr.catch(() => {});
+  } catch (e) {}
+}
+
+function scorePause() {
+  if (!score) return;
+  clearInterval(fadeTimer);
+  try { score.pause(); } catch (e) {}
+}
+
+function scoreFadeOut() {
+  if (!score || score.paused) return;
+  clearInterval(fadeTimer);
+  fadeTimer = setInterval(() => {
+    let v = Math.max(0, (score.volume || 0) - 0.015);
+    try { score.volume = v; } catch (e) { v = 0; }
+    if (v <= 0) { clearInterval(fadeTimer); try { score.pause(); } catch (e) {} }
+  }, 140);
+}
+
 /* ---------------------------------------------------------------- build */
 function sceneHtml(s) {
   if (s.kind === "title") {
@@ -98,6 +140,11 @@ function show(i) {
     const m = MARKS[k];
     return m ? `<span class="mark ${m[0]}">${esc(m[1])}</span>` : "";
   }).join("");
+
+  /* The fade begins as the end card ARRIVES, not after it has sat there.
+     Only while playing: stepping onto the last card by hand is silent
+     anyway, because stepping pauses. */
+  if (playing && at === SCENES.length - 1) scoreFadeOut();
 }
 
 function step(d) { pause(); show(at + d); }
@@ -114,7 +161,11 @@ function play() {
   if (reduce) { step(1); return; }
   playing = true;
   $("play").textContent = "Pause";
-  if (at >= SCENES.length - 1) show(0);
+  /* A press at the end is "play again", so the score restarts from the top.
+     A press in the middle resumes it where it left off. */
+  const restart = at >= SCENES.length - 1;
+  scoreGo(restart);
+  if (restart) show(0);
   timer = setTimeout(tick, SCENES[at]?.dur || DUR);
 }
 
@@ -122,6 +173,9 @@ function pause() {
   playing = false;
   $("play").textContent = "Play";
   clearTimeout(timer);
+  /* This also covers the end of a run: tick() calls pause() when it reaches
+     the last scene, so the score is stopped there without a second hook. */
+  scorePause();
 }
 
 $("play").addEventListener("click", () => (playing ? pause() : play()));

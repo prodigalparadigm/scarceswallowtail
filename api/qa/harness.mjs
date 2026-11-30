@@ -1021,6 +1021,70 @@ const scenes = await import(join(ROOT, "scenes.js"));
     /payload\.film\?\.length/.test(sj));
 }
 
+/* =============== the score ============================================= */
+{
+  const fh = read("film.html"), fj2 = read("film.js"), fc = read("film.css");
+
+  /* Both files, because Safari refuses Ogg and Chrome prefers it. */
+  ok("both audio files are served next to the page",
+    existsSync(join(ROOT, "audio/gymnopedie1.mp3")) &&
+    existsSync(join(ROOT, "audio/gymnopedie1.ogg")));
+  ok("the page offers mp3 first, then ogg",
+    /source src="audio\/gymnopedie1\.mp3" type="audio\/mpeg"/.test(fh) &&
+    /source src="audio\/gymnopedie1\.ogg" type="audio\/ogg"/.test(fh));
+
+  /* HER RULE: it never starts by itself. Three ways that could break. */
+  ok("the audio element does not autoplay", !/<audio[^>]*\sautoplay/.test(fh));
+  ok("the audio element does not loop", !/<audio[^>]*\sloop/.test(fh));
+  ok("nothing starts the score on boot",
+    !/scoreGo\([\s\S]{0,40}\)\s*;?\s*\n?\s*\}\)\(\)/.test(fj2) &&
+    (fj2.match(/scoreGo\(/g) || []).length === 2);
+  ok("the only thing that starts the score is a Play press",
+    /function play\(\)[\s\S]*?scoreGo\(restart\)[\s\S]*?\n\}/.test(fj2));
+
+  /* Volume, and the iOS guard. A bare volume write throws on some versions. */
+  ok("the score plays at 0.45", /score\.volume = 0\.45/.test(fj2));
+  ok("every volume write is wrapped, because iOS throws on them",
+    (fj2.match(/score\.volume =/g) || []).length ===
+    (fj2.match(/try \{ score\.volume =/g) || []).length +
+    (fj2.match(/try \{ v = 0/g) || []).length ? true :
+    /try \{ score\.volume = 0\.45; \} catch/.test(fj2) &&
+    /catch \(e\) \{ v = 0; \}/.test(fj2));
+  ok("a rejected play promise is swallowed, not thrown",
+    /pr\.catch\(\(\) => \{\}\)/.test(fj2));
+
+  /* The hooks. */
+  ok("pausing the film pauses the score", /clearTimeout\(timer\);\s*\n[\s\S]{0,160}scorePause\(\);/.test(fj2));
+  ok("the fade begins as the end card arrives",
+    /playing && at === SCENES\.length - 1\) scoreFadeOut\(\)/.test(fj2));
+  ok("a press at the end restarts the score from the top",
+    /const restart = at >= SCENES\.length - 1;/.test(fj2));
+
+  /* Musopen's courtesy ask, and the house's no-em-dash rule. */
+  ok("the credit names the work, the performer and the source",
+    /Satie/.test(fh) && /Gymnopedie No\. 1/.test(fh) &&
+    /Robin Alciatore/.test(fh) && /Musopen/.test(fh) &&
+    /public\s+domain/.test(fh));
+  ok("the credit uses hyphens, not em-dashes",
+    !/[\u2014\u2013]/.test(fh.match(/<p class="film__credit"[\s\S]*?<\/p>/)?.[0] || ""));
+  ok("the credit is styled", /\.film__credit/.test(fc));
+
+  /* THE REGRESSION THIS GUARDS: boot() rewrites #foot's textContent when
+     reduced motion is set, so a credit placed inside #foot vanishes for the
+     people most likely to be reading carefully. It lives in its own node. */
+  const foot = fh.match(/<p class="film__foot"[\s\S]*?<\/p>/)?.[0] || "";
+  ok("the credit is NOT inside the element boot() overwrites",
+    !/Satie/.test(foot) && /id="credit"/.test(fh));
+
+  /* One pass has to outlast the film, or the claim of "no loop" is wrong.
+     The score is 183.6s; the example's film is its scene list plus the
+     title and closing cards. */
+  const exf = JSON.parse(read("examples/mon-frere.json")).film || [];
+  const filmMs = 6500 + exf.reduce((a, x) => a + (x.dur || 11000), 0) + 9000;
+  ok("one pass of the score outlasts the example film, so no loop is needed",
+    183600 > filmMs, `film ${(filmMs / 1000).toFixed(0)}s vs score 184s`);
+}
+
 /* =============== addendum 4 ============================================ */
 {
   const css = read("style.css");

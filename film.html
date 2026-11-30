@@ -21,6 +21,14 @@
     <span class="film__note" id="film-which">The little film</span>
   </header>
 
+  <!-- The score. It never autoplays: only a Play press starts it, which is
+       why there is no autoplay attribute here and no call on boot. One pass
+       outlasts the film, so there is no loop either. -->
+  <audio id="score" preload="auto">
+    <source src="audio/gymnopedie1.mp3" type="audio/mpeg">
+    <source src="audio/gymnopedie1.ogg" type="audio/ogg">
+  </audio>
+
   <div class="stage" id="stage" aria-live="off">
     <p class="film__boot" id="boot">Gathering the book...</p>
   </div>
@@ -43,6 +51,14 @@
 
   <p class="film__foot" id="foot">
     Space plays and pauses. The arrow keys step through.
+  </p>
+
+  <!-- Musopen's courtesy credit. It sits in its own element and NOT inside
+       #foot on purpose: boot() rewrites #foot's textContent when reduced
+       motion is set, which would wipe a credit placed in there. -->
+  <p class="film__credit" id="credit">
+    Music: Erik Satie, Gymnopedie No. 1, performed by Robin Alciatore - public
+    domain, via Musopen and Wikimedia Commons.
   </p>
 </div>
 
