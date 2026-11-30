@@ -1009,10 +1009,42 @@ const scenes = await import(join(ROOT, "scenes.js"));
   ok("its plates are all present",
     ex.film.every((s) => existsSync(join(ROOT, s.full)) &&
       (!s.empty || existsSync(join(ROOT, s.empty)))));
+  /* HER RULING, 29 Nov 2026. The example's captions are AUTHORED, and she
+     chose the first cut's wording over her sentences quoted whole. That cut
+     trims a quotation, splits one sentence across two beats and writes
+     connecting narration, all of which ITEM 5 forbids - so ITEM 5's strict
+     verbatim test no longer fits this file, and pretending otherwise was
+     what flattened the script in the first place.
+
+     What replaces it is not weaker, it is aimed at the thing that matters:
+     WHAT IS PRESENTED AS HER SPEECH MUST BE HER SPEECH. Every span inside
+     quotation marks has to appear in her own passages. Narration outside
+     them is the desk's, and the quotation marks are what tell the two
+     apart. An invented quotation still fails, which is checked below.
+
+     This applies ONLY to the authored example. A GENERATED film is still
+     held to ITEM 5 exactly as before: scenesFrom() filters every caption
+     through isVerbatim and drops what does not match. That is asserted
+     further down and its unit tests are unchanged. */
   const said = Object.values(ex.answers).map((a) => a.passage).join("\n");
-  const notVerbatim = ex.film.flatMap((s) => s.lines).filter((l) => !scenes.isVerbatim(l, said));
-  ok("every caption in the example is verbatim in her own passages",
-    notVerbatim.length === 0, notVerbatim.slice(0, 2).join(" | "));
+  const norm = (x) => String(x).replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, " ").toLowerCase().trim();
+  const quoted = (line) => [...String(line).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const stripEnd = (x) => x.replace(/[.,;:!?\s]+$/, "");
+  const hay = norm(said);
+  const isHers = (q) => hay.includes(stripEnd(norm(q)));
+
+  const allSpans = ex.film.flatMap((s) => (s.lines || []).flatMap(quoted));
+  const notHers = allSpans.filter((q) => !isHers(q));
+  ok("every quotation in the example is her own speech",
+    allSpans.length >= 8 && notHers.length === 0,
+    notHers.slice(0, 2).join(" | ") || `${allSpans.length} spans`);
+  ok("an invented quotation would be caught",
+    !isHers("we will build a helipad on the roof"));
+  /* The rule the example is NOT exempt from: nothing may be attributed to a
+     named private person, and no funder may be named. Checked elsewhere. */
+  ok("a generated film is still held to ITEM 5",
+    /lines = lines\.filter\(\(l\) => isVerbatim\(l, passage\)\)/.test(read("scenes.js")));
   ok("the example's scenes carry their marks",
     ex.film.filter((s) => (s.marks || []).includes("imagining")).length >= 4);
   ok("the delivered reference is kept for comparison",
