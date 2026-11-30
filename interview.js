@@ -13,11 +13,18 @@
 import { CHAPTERS, TOC_CHAPTERS, WELCOME, STORY_CHAPTERS, byId, mergedPassage,
          DOSSIER_DECLINE, dossierAsk, ROLES_ONLY, LIST_REPLY,
          personNames, looksLikeNameList, payloadFrom } from "./spine.js";
+import { BOUND_KEY } from "./load.js";
 
 const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
 const OFFLINE = !API;
 const KEY = "swallowtail.interview.v1";
 const DONE = "__done";   // the cursor value that means the interview is finished
+
+/* Chapters the book reads line by line. The engine hands a passage back as one
+   paragraph, which put every clock step under one year and every ask under
+   money, so these file what the team typed, line breaks and all. */
+const LINE_CHAPTERS = ["clock", "money", "asks"];
+const NAMED_CHAPTERS = ["money", "asks"];   // roles only, never names
 
 /* ------------------------------------------------------------- the state */
 const blank = () => ({
@@ -321,24 +328,24 @@ async function sendTurn(step, answer) {
     };
   }
 
-  /* Offline: file their words verbatim. No reflection is better than a faked
-     one, and the page says which it is.
+  /* Addendum 2 item 5. A name in the money chapter files NOTHING, engine or
+     no engine, and is never sent anywhere. Left to the model it was quietly
+     generalised, filed, and the typed name saved alongside. */
+  if (NAMED_CHAPTERS.includes(step.id) && personNames(answer).length) {
+    return {
+      reflection: ROLES_ONLY,
+      passage: "",
+      followup: q.question,
+      draft_composite: null,
+      also_file: [],
+      notice: "name_not_kept",
+    };
+  }
 
-     Except in the money chapter, where filing verbatim would store a name the
-     team typed. Addendum 2 item 5 says the book keeps roles only, and that
-     has to be true of the build with no engine as well. */
+  /* Offline: file their words verbatim. No reflection is better than a faked
+     one, and the page says which it is. */
   if (OFFLINE) {
     await new Promise((r) => setTimeout(r, 180));
-    if ((step.id === "money" || step.id === "asks") && personNames(answer).length) {
-      return {
-        reflection: ROLES_ONLY,
-        passage: "",
-        followup: q.question,
-        draft_composite: null,
-        also_file: [],
-        notice: "name_not_kept",
-      };
-    }
     return {
       reflection: "The engine is not wired up on this build, so your answer has been filed exactly as you wrote it.",
       passage: answer.trim(),
@@ -432,7 +439,9 @@ $("t-form").addEventListener("submit", async (e) => {
        in the box is what the book says. So the draft goes straight into the
        editable passage, and the label changes to say what it is. */
     const drafted = !declined && !!turn.draft_composite;
-    const filed = drafted ? turn.draft_composite : (turn.passage || answer);
+    const filed = drafted ? turn.draft_composite
+      : LINE_CHAPTERS.includes(step.id) ? answer
+      : (turn.passage || answer);
 
     if (!declined) {
       S.answers[answerKey(step)] = {
@@ -632,6 +641,8 @@ $("wipe").addEventListener("click", () => {
     `Export to a file first if you might want it back.`
   )) return;
   try { localStorage.removeItem(KEY); } catch {}
+  /* Erase everything means the bound book too. */
+  try { localStorage.removeItem(BOUND_KEY); sessionStorage.removeItem("swallowtail.book.payload"); } catch {}
   S = blank();
   save(); render();
 });

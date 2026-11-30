@@ -150,4 +150,12 @@
   .film__bar #to-book { margin-left: 0; }
 }
 
+/* The card's type follows the window's height as well as its width. Sized on
+   width alone, a long title ran off the bottom of the picture on a laptop. */
+.scene.card { padding-block: 3%; }
+.scene.card .eyebrow { margin-bottom: var(--space-3); }
+.scene.card h1 { font-size: clamp(22px, min(5vw, 5.5vh), 54px); margin-bottom: var(--space-3); }
+.scene.card p { font-size: clamp(13px, min(2vw, 2.6vh), 21px); line-height: 1.4; }
+.scene.card .q { font-size: clamp(18px, min(3.6vw, 4.5vh), 40px); }
+
 @media print { .filmbody { display: none; } }

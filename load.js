@@ -15,6 +15,17 @@ import { payloadFrom } from "./spine.js";
 
 export const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
 
+/* The last book bound in this browser, so closing the tab does not lose it
+   and getting it back does not cost another assembly. Their browser only. */
+export const BOUND_KEY = "swallowtail.book.bound.v1";
+
+function keep(entry) {
+  try { localStorage.setItem(BOUND_KEY, JSON.stringify(entry)); } catch {}
+}
+function kept() {
+  try { return JSON.parse(localStorage.getItem(BOUND_KEY) || "null"); } catch { return null; }
+}
+
 export class NoBook extends Error {
   constructor(title, note) { super(title); this.title = title; this.note = note; }
 }
@@ -49,16 +60,23 @@ export async function loadBook(params, { offlineBook }) {
     return { book: offlineBook(p), payload: p };
   }
 
+  /* An engine book already fetched once is read back from the browser, which
+     also outlasts the engine's two hour copy. */
+  const id = params.get("id");
+  const saved = kept();
+  if (id && saved?.id === id && saved.book) return { book: saved.book, payload: saved.payload };
+  if (!payload.passages?.length && params.get("offline") && saved?.offline) payload = saved.payload;
+
   if (!payload.passages?.length) {
     throw new NoBook("There is no book here yet.",
       "Sit the interview first - this page is bound from the answers in your browser.");
   }
 
   if (params.get("offline") || !API) {
+    keep({ offline: true, payload });
     return { book: offlineBook(payload), payload };
   }
 
-  const id = params.get("id");
   if (!id) throw new NoBook("No book id.", "Go back to the interview and bind it again.");
 
   /* The page says a minute; the deadline here is three, after which it stops
@@ -73,7 +91,10 @@ export async function loadBook(params, { offlineBook }) {
       await new Promise((r) => setTimeout(r, 3000));
       continue;
     }
-    if (j.status === "done") return { book: j.book, payload };
+    if (j.status === "done") {
+      keep({ id, book: j.book, payload });
+      return { book: j.book, payload };
+    }
     if (j.status === "failed" || j.error) {
       throw new NoBook("The binding did not finish.",
         j.message || "Your answers are still in the browser. Go back and try binding it again.");
