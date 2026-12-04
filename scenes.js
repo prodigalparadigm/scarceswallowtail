@@ -19,6 +19,8 @@
  * writes one.
  */
 
+import { splitSentences } from "./bookpages.js";
+
 /* The house engravings, one per chapter, chosen by chapter and never at
    random. A book with no drawn plates still plays and still looks
    deliberate. */
@@ -51,13 +53,25 @@ const LABEL = {
   clock: "The clock",
 };
 
-/* Whole sentences, in the order they were written. */
+/* Whole sentences, in the order they were written.
+ *
+ * This used to split on any stop followed by a space, which cut a caption in
+ * the middle of "Dr. Perkins". bookpages.js already had the careful splitter
+ * - it handles abbreviations, single initials and stops inside quotations -
+ * and the fix is to USE it rather than grow a second one here that drifts
+ * away from it. The film and the book now break sentences the same way,
+ * because they break them with the same function. */
 export function sentences(text) {
-  return String(text || "")
-    .split(/\n\s*\n/).join(" ")
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return splitSentences(String(text || "").split(/\n\s*\n/).join(" "));
+}
+
+/* A caption has to be a line, not a fragment. Two words under a picture
+   reads as a mistake, so anything shorter than three is dropped rather than
+   shown. Enforced where captions are chosen AND again where they are put on
+   screen, because an example ships its own and never passes through here. */
+export const CAPTION_MIN_WORDS = 3;
+export function longEnough(line) {
+  return String(line || "").trim().split(/\s+/).filter(Boolean).length >= CAPTION_MIN_WORDS;
 }
 
 /* ITEM 5's check, as a function so a test can run it. A line counts only if
@@ -158,7 +172,8 @@ export const STILL_MS = 15000;
 export function durFor(scene) {
   if (scene && scene.dur) return scene.dur;
   if (scene && scene.still) return STILL_MS;
-  const words = (scene?.lines || []).join(" ").split(/\s+/).filter(Boolean).length;
+  const words = (scene?.lines || []).filter(longEnough)
+    .join(" ").split(/\s+/).filter(Boolean).length;
   return Math.max(8000, Math.min(16000, Math.round(4000 + 350 * words)));
 }
 
@@ -196,7 +211,7 @@ export function scenesFrom(pages, payload) {
       lines = all.slice(from, from + 2);
       taken[srcId] = from + lines.length;
       /* ITEM 5. Checked, not trusted. */
-      lines = lines.filter((l) => isVerbatim(l, passage));
+      lines = lines.filter((l) => isVerbatim(l, passage)).filter(longEnough);
     }
 
     scenes.push({

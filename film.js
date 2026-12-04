@@ -8,7 +8,7 @@
 
 import { loadBook, NoBook } from "./load.js";
 import { buildBook, offlineBook, ledgerTable, clockTable } from "./bookpages.js";
-import { scenesFrom, CLOSING_LINE, shotOf, moveOf, durFor } from "./scenes.js";
+import { scenesFrom, CLOSING_LINE, shotOf, moveOf, durFor, longEnough } from "./scenes.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -279,7 +279,10 @@ function show(i) {
 
   /* The second line arrives a few seconds after the first. */
   clearTimeout(lineTimer);
-  const [a, b] = s.lines || [];
+  /* The floor again, here at the last moment: an example ships its own
+     captions and never goes through scenesFrom, so this is the only place
+     that can stop a two-word fragment reaching the screen. */
+  const [a, b] = (s.lines || []).filter(longEnough);
   const l1 = $("l1"), l2 = $("l2");
   l1.textContent = a || ""; l2.textContent = b || "";
   l1.classList.remove("on"); l2.classList.remove("on");

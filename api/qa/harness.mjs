@@ -1070,6 +1070,70 @@ const scenes = await import(join(ROOT, "scenes.js"));
     /payload\.film\?\.length/.test(sj));
 }
 
+/* =============== captions: sentences and the floor ===================== */
+{
+  /* HER PASSAGE, 4 Dec 2026, and the count she asked for. */
+  const P = "Dr. Perkins sat down beside him. Jack had not seen a doctor in " +
+    "fifteen years, e.g. since the mill closed. St. Mary's was 40 min. away. " +
+    "Then he did.";
+  const got = scenes.sentences(P);
+  ok("her passage is four sentences", got.length === 4, got.length + " found");
+  ok("the title stays with its name", got[0] === "Dr. Perkins sat down beside him.");
+  ok("e.g. does not end a sentence",
+    got[1] === "Jack had not seen a doctor in fifteen years, e.g. since the mill closed.");
+  ok("St. and min. both survive", got[2] === "St. Mary's was 40 min. away.");
+  ok("and the short last one is whole", got[3] === "Then he did.");
+
+  /* Each abbreviation she named, on its own, so a failure says which. */
+  for (const a of ["Dr", "Mr", "Mrs", "Ms", "St", "Mt", "Jr", "Sr"]) {
+    ok(`${a}. does not end a sentence`,
+      scenes.sentences(`${a}. Hallam went in. Then out.`).length === 2);
+  }
+  for (const a of ["e.g", "i.e", "etc", "vs"]) {
+    ok(`${a}. does not end a sentence`,
+      scenes.sentences(`He went, ${a}. Hallam said so. Then out.`).length === 2);
+  }
+  ok("No. 5 does not end a sentence", scenes.sentences("See No. 5 below. Then stop.").length === 2);
+  ok("a single initial does not end a sentence",
+    scenes.sentences("She met J. R. Hart. Then she left.").length === 2);
+
+  /* THE CASE TRAP: "No" means number. A plain "no" must still end a
+     sentence, or "he said no." would swallow what follows it. */
+  ok("a plain no still ends a sentence",
+    scenes.sentences("He said no. Then he left.").length === 2);
+
+  /* The rule that carries every abbreviation nobody listed. */
+  ok("a stop before a lowercase word does not end a sentence",
+    scenes.sentences("It was 40 min. away. Then he did.").length === 2);
+  ok("a stop before a capital does end one",
+    scenes.sentences("He arrived. Then he waited.").length === 2);
+
+  /* ONE splitter, not two. The film cut captions mid-name for a fortnight
+     because it had grown its own while bookpages.js already had the careful
+     one; a second copy drifts by definition. */
+  ok("the film and the book break sentences with the same function",
+    /import \{ splitSentences \} from "\.\/bookpages\.js"/.test(read("scenes.js")) &&
+    /return splitSentences\(/.test(read("scenes.js")));
+
+  /* THE FLOOR: a caption shorter than three words is dropped, never shown. */
+  ok("the floor is three words", scenes.CAPTION_MIN_WORDS === 3);
+  ok("two words is not a caption",
+    !scenes.longEnough("He left.") && !scenes.longEnough("Two words") &&
+    !scenes.longEnough("a b") && !scenes.longEnough("") && !scenes.longEnough(null));
+  ok("three words is", scenes.longEnough("Three words here") &&
+    scenes.longEnough("She arrives tired."));
+  const shortish = scenes.scenesFrom(
+    [{ kind: "people", title: "P", marks: [] }],
+    { passages: [{ id: "people", text: "He left. She arrives tired and late." }] });
+  ok("a short line is dropped where captions are chosen",
+    (shortish[0].lines || []).every(scenes.longEnough),
+    JSON.stringify(shortish[0].lines));
+  ok("and again where they are put on screen, for an example's own captions",
+    /const \[a, b\] = \(s\.lines \|\| \[\]\)\.filter\(longEnough\);/.test(read("film.js")));
+  ok("a dropped line is not paid for in screen time",
+    /\(scene\?\.lines \|\| \[\]\)\.filter\(longEnough\)/.test(read("scenes.js")));
+}
+
 /* =============== addendum 5, part B: shot grammar ======================= */
 {
   const fj5 = read("film.js"), fc5 = read("film.css");

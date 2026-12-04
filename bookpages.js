@@ -415,7 +415,9 @@ export function pageHtml(p, payload) {
  * sentence, and a period inside a quotation does not end one either until
  * the quotation closes.
  */
-const ABBREV = /\b(Dr|Mr|Mrs|Ms|Messrs|St|Prof|Rev|Sr|Jr|vs|etc|e\.g|i\.e|[A-Z])$/;
+/* Mt and No joined the list on 4 Dec 2026, at her word. Case matters: "No"
+   is the one that means number, so "he said no." still ends a sentence. */
+const ABBREV = /\b(Dr|Mr|Mrs|Ms|Messrs|St|Mt|No|Prof|Rev|Sr|Jr|vs|etc|e\.g|i\.e|[A-Z])$/;
 
 export function splitSentences(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();
@@ -440,6 +442,12 @@ export function splitSentences(text) {
     if (quote && !closed) continue;                    // still inside a quotation
     if (j < t.length && t[j] !== " ") continue;        // "3.5", "e.g.x"
     if (ABBREV.test(t.slice(start, i))) continue;      // Dr. Mr. J.
+    /* A stop followed by a LOWERCASE word did not end a sentence, whatever
+       the word before it was. This is what carries the abbreviations nobody
+       listed: "40 min. away" stays one sentence without "min" having to be
+       known. Text here is whitespace-normalised, so the next word begins
+       one character past the space. */
+    if (j < t.length && /^[a-z]/.test(t.slice(j + 1, j + 2))) continue;
     if (closed) quote = 0;
     out.push(t.slice(start, j).trim());
     start = j;
