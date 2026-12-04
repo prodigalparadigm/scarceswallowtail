@@ -29,25 +29,48 @@
     <source src="audio/gymnopedie1.ogg" type="audio/ogg">
   </audio>
 
-  <div class="stage" id="stage" aria-live="off">
-    <p class="film__boot" id="boot">Gathering the book...</p>
-  </div>
+  <!-- The picture and its words travel together. Normally this wrapper is
+       display:contents and changes nothing; in record mode it becomes the
+       16:9 frame that gets recorded, so the file has clean edges whatever
+       the screen is shaped like. -->
+  <div class="film__frame" id="frame">
+    <div class="stage" id="stage" aria-live="off">
+      <p class="film__boot" id="boot">Gathering the book...</p>
+    </div>
 
-  <div class="cap" id="cap" hidden>
-    <p class="cap__eyebrow" id="eyebrow"></p>
-    <p class="cap__line" id="l1"></p>
-    <p class="cap__line" id="l2"></p>
-    <div class="page__marks" id="marks"></div>
+    <div class="cap" id="cap" hidden>
+      <p class="cap__eyebrow" id="eyebrow"></p>
+      <p class="cap__line" id="l1"></p>
+      <p class="cap__line" id="l2"></p>
+      <div class="page__marks" id="marks"></div>
+    </div>
   </div>
 
   <nav class="film__bar" aria-label="The film">
     <button class="btn btn--small" type="button" id="play">Play</button>
+    <button class="btn btn--small btn--quiet" type="button" id="record">Record it</button>
     <button class="btn btn--small btn--quiet" type="button" id="back">Back</button>
     <button class="btn btn--small btn--quiet" type="button" id="next">Next</button>
+    <button class="btn btn--small btn--quiet" type="button" id="one">Play this scene</button>
     <span class="film__count" id="count"></span>
     <a class="btn btn--small btn--quiet" id="to-book" href="book.html">Back to the book</a>
   </nav>
   <div class="film__dots" id="dots" role="group" aria-label="Scenes"></div>
+
+  <!-- Record mode's own screen. It is the only thing visible over the film
+       while it counts down, and it is removed from the page the moment the
+       recording starts so nothing of it is in the file. -->
+  <div class="rec" id="rec" hidden>
+    <div class="rec__card" role="dialog" aria-modal="true" aria-labelledby="rec-title">
+      <p class="rec__title" id="rec-title">Record it</p>
+      <p class="rec__help" id="rec-help"></p>
+      <p class="rec__big" id="rec-big" aria-live="assertive"></p>
+      <div class="rec__acts" id="rec-acts">
+        <button class="btn btn--small" type="button" id="rec-begin">Begin</button>
+        <button class="btn btn--small btn--quiet" type="button" id="rec-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <p class="film__foot" id="foot">
     Space plays and pauses. The arrow keys step through.

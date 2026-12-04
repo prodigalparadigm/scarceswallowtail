@@ -990,7 +990,19 @@ const scenes = await import(join(ROOT, "scenes.js"));
   const bootBody = fj.slice(fj.indexOf("async function boot()"));
   ok("it never starts by itself: boot shows a scene, it does not play one",
     /show\(0\);/.test(bootBody) && !/\bplay\(\);/.test(bootBody));
-  ok("reduced motion steps by hand", /if \(reduce\) \{ step\(1\); return; \}/.test(fj));
+  /* Reduced motion still steps by hand. The ONE exception is a recording,
+     and only after the person has said yes to motion (A5), so the guard is
+     checked together with the three things that make that yes trustworthy:
+     it starts false, only the record confirmation sets it, and ending a
+     recording clears it. */
+  ok("reduced motion steps by hand",
+    /if \(reduce && !motionOk\) \{ step\(1\); return; \}/.test(fj));
+  ok("motion consent starts off", /let recording = false, motionOk = false/.test(fj));
+  ok("only the record confirmation can grant it",
+    (fj.match(/motionOk = true/g) || []).length === 1 &&
+    /function beginRecord\(\)[\s\S]*?motionOk = true/.test(fj));
+  ok("ending a recording takes it away",
+    /function endRecord\(\)[\s\S]*?motionOk = false/.test(fj));
 
   /* Check 9 and item 8. */
   ok("it closes on her line",
@@ -1053,6 +1065,81 @@ const scenes = await import(join(ROOT, "scenes.js"));
     /payload\.film\?\.length/.test(sj));
 }
 
+/* =============== addendum 5, part A: record it ========================== */
+{
+  const fh4 = read("film.html"), fj4 = read("film.js"), fc4 = read("film.css");
+
+  /* A1: the button, and the five things a press does, in order. */
+  ok("there is a Record it button beside Play",
+    /id="record"[^>]*>Record it</.test(fh4) &&
+    fh4.indexOf('id="play"') < fh4.indexOf('id="record"'));
+  ok("record mode hides everything that is not the film",
+    [".film__head", ".film__bar", ".film__dots", ".film__foot", ".film__credit",
+     ".testbuild"].every((k) => new RegExp("\\.recording " + k.replace(".", "\\.")).test(fc4)));
+  ok("the stage and the caption are what stays",
+    !/\.recording \.stage \{ display: none/.test(fc4) &&
+    !/\.recording \.cap \{ display: none/.test(fc4));
+  ok("a refused full screen is carried, not thrown",
+    /requestFullscreen\(\)\.catch\(\(\) => \{\}\)/.test(fj4));
+  ok("the card holds for five seconds before the countdown",
+    /Start your screen recording now\./.test(fj4) && /\}, 5000\)/.test(fj4));
+  ok("it counts 3, 2, 1", /let n = 3;/.test(fj4) && /n-- > 0/.test(fj4));
+  ok("the countdown screen is gone before the film plays",
+    /recHide\(\);[\s\S]{0,160}play\(\);/.test(fj4));
+  ok("any key gives the controls back",
+    /if \(recording\) \{ e\.preventDefault\(\); endRecord\(\); return; \}/.test(fj4));
+
+  /* A2 */
+  ok("the pointer leaves the picture alone after two seconds",
+    /\}, 2000\)/.test(fj4) && /\.recording\.idle/.test(fc4));
+
+  /* A3: the running time is COMPUTED, and the arithmetic is checked here
+     rather than trusted, because check 3 asks for five seconds of accuracy. */
+  ok("the help names a recorder for each of the three machines",
+    /Shift, Command and 5/.test(fj4) &&
+    /Windows key, Shift and R/.test(fj4) &&
+    /Screen Recording/.test(fj4));
+  ok("the running time is computed from the scene list, not written down",
+    /function runningTime/.test(fj4) &&
+    /reduce\(\(a, s\) => a \+ \(s\.dur \|\| DUR\), 0\)/.test(fj4));
+  ok("it is rounded to five seconds, so the sentence stays inside check 3",
+    /Math\.round\(ms \/ 5000\) \* 5/.test(fj4));
+
+  /* A4 */
+  ok("the film is framed 16:9 on a dark ground",
+    /\.recording \.film__frame \{[\s\S]*?aspect-ratio: 16 \/ 9/.test(fc4));
+  ok("the frame contributes nothing outside record mode",
+    /\.film__frame \{ display: contents; \}/.test(fc4));
+  ok("the picture and its words are inside the frame",
+    /<div class="film__frame"[\s\S]*?id="stage"[\s\S]*?id="cap"[\s\S]*?<\/div>/.test(fh4));
+
+  /* A5 is checked with the reduced-motion guard further up. Here: the ask
+     itself exists and the motion only returns while recording. */
+  ok("reduced motion is asked about before anything moves",
+    /reduce && !motionOk/.test(fj4) && /Nothing will move unless you say yes/.test(fj4));
+  ok("consent only restores motion inside a recording",
+    /\.motion-ok\.recording \.scene\.on \.kb/.test(fc4) &&
+    !/\.motion-ok \.scene\.on \.kb \{/.test(fc4));
+
+  /* The throw that killed the escape path: a key dispatched at the document
+     has no matches(), and a throw in this handler strands someone inside a
+     recording with every control hidden. Found by driving it in a browser,
+     not by reading. */
+  ok("a keydown cannot throw before the escape branch",
+    /e\.target && e\.target\.matches && e\.target\.matches\(/.test(fj4));
+
+  /* The running time is spoken, not printed: "two minutes and five seconds". */
+  ok("the running time is words, not numerals",
+    /const SECONDS = \{ 5: "five"/.test(fj4) &&
+    /const sw = SECONDS\[sec\] \|\| String\(sec\)/.test(fj4));
+
+  /* A6 */
+  ok("a single scene can be played alone",
+    /id="one"[^>]*>Play this scene</.test(fh4) && /function playOne/.test(fj4));
+  ok("playing one scene stops at the end of it",
+    /function playOne\(\)[\s\S]*?setTimeout\(\(\) => \{ pause\(\); \}/.test(fj4));
+}
+
 /* =============== the map's routes ====================================== */
 {
   const exj = JSON.parse(read("examples/mon-frere.json"));
@@ -1104,9 +1191,20 @@ const scenes = await import(join(ROOT, "scenes.js"));
   /* HER RULE: it never starts by itself. Three ways that could break. */
   ok("the audio element does not autoplay", !/<audio[^>]*\sautoplay/.test(fh));
   ok("the audio element does not loop", !/<audio[^>]*\sloop/.test(fh));
+  /* Nothing starts the score on boot. Rather than counting call sites - a
+     count goes stale the moment a legitimate one is added - this names the
+     functions allowed to start it and fails if the call appears anywhere
+     else. Both named ones happen only on a press. */
+  const MAY_START_SCORE = ["play", "playOne"];
+  const blocks = fj2.split(/\nfunction /).slice(1)
+    /* The body only, past the signature - otherwise scoreGo's own
+       declaration reads as a call to itself. */
+    .map((b) => ({ name: b.slice(0, b.indexOf("(")), body: b.slice(b.indexOf("{")) }));
+  const startsScore = blocks.filter((b) => /scoreGo\(/.test(b.body)).map((b) => b.name);
+  const stray = startsScore.filter((n) => !MAY_START_SCORE.includes(n));
+  ok("only a press starts the score", stray.length === 0, stray.join(", "));
   ok("nothing starts the score on boot",
-    !/scoreGo\([\s\S]{0,40}\)\s*;?\s*\n?\s*\}\)\(\)/.test(fj2) &&
-    (fj2.match(/scoreGo\(/g) || []).length === 2);
+    !/scoreGo\(/.test(fj2.slice(fj2.indexOf("async function boot()"))));
   ok("the only thing that starts the score is a Play press",
     /function play\(\)[\s\S]*?scoreGo\(restart\)[\s\S]*?\n\}/.test(fj2));
 

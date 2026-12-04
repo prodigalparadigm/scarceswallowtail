@@ -127,6 +127,57 @@
 .scene.on .routes path:nth-child(4) { animation-delay: 4.6s; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
+/* ================= record mode (addendum 5, part A) =================
+ * The page becomes the film and nothing else, so whatever the person's own
+ * screen recorder captures is the film and not a browser.
+ */
+
+/* Normally this wrapper contributes nothing at all. */
+.film__frame { display: contents; }
+
+.recording .film__head,
+.recording .film__bar,
+.recording .film__dots,
+.recording .film__foot,
+.recording .film__credit,
+.recording .testbuild { display: none !important; }
+
+.recording .film { padding: 0; max-width: none; min-height: 100dvh;
+                   justify-content: center; }
+.recording, .recording .filmbody { background: #0d0b09; }
+
+/* A4: the picture and its words sit in one 16:9 frame on a dark ground, so
+   the recording has clean edges on any screen. */
+.recording .film__frame {
+  display: flex; flex-direction: column; aspect-ratio: 16 / 9;
+  width: min(100vw, calc(100dvh * 16 / 9));
+  max-height: 100dvh; margin: 0 auto; padding: 2.2% 3%;
+  background: #0d0b09; justify-content: center; gap: 1.5%;
+}
+.recording .stage { align-self: center; box-shadow: none;
+                    border-color: oklch(0.4 0.02 60 / 0.5); }
+.recording .cap { max-height: none; min-height: 0; padding-top: 0;
+                  overflow: visible; }
+.recording .cap__eyebrow { color: #c98b63; }
+.recording .cap__line { color: #f2e6d2; }
+
+/* A2: the pointer gets out of the way of the picture. */
+.recording.idle, .recording.idle * { cursor: none !important; }
+
+/* The countdown screen. */
+.rec { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center;
+       background: oklch(0.14 0.01 60 / 0.93); padding: var(--space-6); }
+.rec__card { max-width: 46ch; text-align: center; color: #f2e6d2;
+             font-family: var(--font-display); }
+.rec__title { font-size: var(--text-xs); letter-spacing: .14em;
+              text-transform: uppercase; color: #c98b63; margin-bottom: var(--space-4); }
+.rec__help { font-size: clamp(15px, 2vw, 19px); line-height: 1.5;
+             text-wrap: pretty; }
+.rec__big { font-size: clamp(26px, 6vw, 56px); line-height: 1.1;
+            margin-top: var(--space-5); min-height: 1.2em; }
+.rec__acts { display: flex; gap: var(--space-3); justify-content: center;
+             margin-top: var(--space-6); flex-wrap: wrap; }
+
 /* --- item 8: with reduced motion there is no drift and no fade, and the
        person steps through by hand. --- */
 @media (prefers-reduced-motion: reduce) {
@@ -139,6 +190,21 @@
   .kb img.p { opacity: 1; }
   .scene.card > * { opacity: 1; transform: none; }
   .cap__line { transition: none; }
+
+  /* A5. Nothing above is undone unless the person has said yes to motion for
+     a recording. `motion-ok` is set only by that confirmation and cleared
+     when record mode ends, so an ordinary Play still never moves. */
+  .motion-ok.recording .scene { transition: opacity 1.3s ease; }
+  .motion-ok.recording .scene.on .kb {
+    animation: kb calc(var(--dur, 11s) + 2.6s) linear both !important; }
+  .motion-ok.recording .scene.on .kb img.p {
+    animation: arrive 2.6s ease 2.4s both !important; }
+  .motion-ok.recording .scene.solo.on .kb img.p { animation: none !important; opacity: 1; }
+  .motion-ok.recording .scene.card.on > * {
+    animation: rise 1.2s ease forwards !important; }
+  .motion-ok.recording .scene.on .routes path {
+    animation: draw 2.4s ease forwards; stroke-dashoffset: 1; }
+  .motion-ok.recording .cap__line { transition: opacity .9s ease; }
 }
 
 /* --- item 10: a phone. The caption must not push the controls off. --- */

@@ -69,6 +69,132 @@ function scoreFadeOut() {
   }, 140);
 }
 
+/* --------------------------------------------------------------- record
+ *
+ * There is no encoder here and no upload. The page simply gets out of its own
+ * way - everything that is not the film is hidden, the film is framed 16:9 on
+ * a dark ground, it plays once - and the person captures it with the recorder
+ * their own machine already has. That is why this needs no engine and no
+ * server, and why it can ship before stage 2 exists.
+ */
+let recording = false, motionOk = false, recTimer = null, idleTimer = null;
+
+const WORDS = ["", "one", "two", "three", "four", "five",
+               "six", "seven", "eight", "nine", "ten"];
+/* Seconds land on a multiple of five, so these are all of them. */
+const SECONDS = { 5: "five", 10: "ten", 15: "fifteen", 20: "twenty",
+                  25: "twenty-five", 30: "thirty", 35: "thirty-five",
+                  40: "forty", 45: "forty-five", 50: "fifty", 55: "fifty-five" };
+
+/* A3. The running time, computed from the scene list rather than guessed,
+   and rounded to the nearest five seconds so the sentence stays plain and
+   still lands within five seconds of the truth. */
+function runningTime(scenes) {
+  const ms = (scenes || []).reduce((a, s) => a + (s.dur || DUR), 0);
+  const total = Math.round(ms / 5000) * 5;
+  const m = Math.floor(total / 60), sec = total % 60;
+  const mw = WORDS[m] || String(m);
+  const sw = SECONDS[sec] || String(sec);
+  if (!m) return `about ${sw} seconds`;
+  const mins = `about ${mw} minute${m === 1 ? "" : "s"}`;
+  return sec ? `${mins} and ${sw} seconds` : mins;
+}
+
+const RECORDERS =
+  "On a Mac, press Shift, Command and 5, and choose to record the whole " +
+  "screen. On Windows 11, press the Windows key, Shift and R, drag a box " +
+  "around the whole film, and press Start. On a phone, use Screen Recording " +
+  "from the control panel. Start the recording, then come back here and " +
+  "press Begin.";
+
+function recShow(help, big, acts) {
+  $("rec-help").textContent = help || "";
+  $("rec-big").textContent = big || "";
+  $("rec-acts").hidden = !acts;
+  $("rec").hidden = false;
+}
+function recHide() { $("rec").hidden = true; $("rec-big").textContent = ""; }
+
+/* The pointer leaves the picture alone after two seconds (A2). */
+function nudgePointer() {
+  if (!recording) return;
+  document.documentElement.classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (recording) document.documentElement.classList.add("idle");
+  }, 2000);
+}
+
+function askToRecord() {
+  pause();
+  /* A5. With reduced motion set, the film would be still - and a still film
+     is not what they are trying to record. So say what will happen and ask,
+     and move nothing until the yes. */
+  if (reduce && !motionOk) {
+    recShow("You have asked your system for reduced motion. The film only " +
+            "works as a film if it moves, so recording it will play it with " +
+            "its motion. Nothing will move unless you say yes.",
+            "", true);
+    $("rec-begin").textContent = "Yes, play it with motion";
+    return;
+  }
+  recShow(`This film runs ${runningTime(SCENES)}. ${RECORDERS}`, "", true);
+  $("rec-begin").textContent = "Begin";
+}
+
+function beginRecord() {
+  if (reduce && !motionOk) {   /* the yes from A5, now given */
+    motionOk = true;
+    document.documentElement.classList.add("motion-ok");
+    recShow(`This film runs ${runningTime(SCENES)}. ${RECORDERS}`, "", true);
+    $("rec-begin").textContent = "Begin";
+    return;
+  }
+  recording = true;
+  document.documentElement.classList.add("recording");
+  /* If the browser refuses full screen, carry on in the window. */
+  try {
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  } catch (e) {}
+
+  show(0);
+  recShow("Start your screen recording now.", "", false);
+  nudgePointer();
+
+  let n = 3;
+  recTimer = setTimeout(function countdown() {
+    recShow("", String(n), false);
+    if (n-- > 0) { recTimer = setTimeout(countdown, 1000); return; }
+    recHide();
+    at = -1;                    /* so play() opens on the first scene */
+    show(0);
+    play();
+  }, 5000);
+}
+
+function endRecord() {
+  clearTimeout(recTimer); clearTimeout(idleTimer);
+  recording = false; motionOk = false;
+  document.documentElement.classList.remove("recording", "idle", "motion-ok");
+  recHide();
+  pause();
+  try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
+}
+
+/* A6. One scene, once, and stop. The cheap sample: a team sees how a plate
+   moves without sitting through the whole film. */
+function playOne() {
+  pause();
+  const i = at < 0 ? 0 : at;
+  const node = [...$("stage").querySelectorAll(".scene")][i];
+  show(i);
+  if (node) { node.classList.remove("on"); void node.offsetWidth; node.classList.add("on"); }
+  scoreGo(false);
+  clearTimeout(timer);
+  timer = setTimeout(() => { pause(); }, SCENES[i]?.dur || DUR);
+}
+
 /* ---------------------------------------------------------------- build */
 
 /* A scene may draw ROUTES over its plate: one stroke per path, drawn in
@@ -176,8 +302,10 @@ function tick() {
 
 function play() {
   /* Item 8: it does not start by itself, and with reduced motion set the
-     person steps through by hand. */
-  if (reduce) { step(1); return; }
+     person steps through by hand - UNLESS they have said yes to motion for
+     a recording (A5). That yes is the only thing that sets motionOk, and it
+     is cleared when record mode ends. */
+  if (reduce && !motionOk) { step(1); return; }
   playing = true;
   $("play").textContent = "Pause";
   /* A press at the end is "play again", so the score restarts from the top.
@@ -200,8 +328,20 @@ function pause() {
 $("play").addEventListener("click", () => (playing ? pause() : play()));
 $("back").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
+$("one").addEventListener("click", playOne);
+$("record").addEventListener("click", askToRecord);
+$("rec-begin").addEventListener("click", beginRecord);
+$("rec-cancel").addEventListener("click", endRecord);
+document.addEventListener("mousemove", nudgePointer);
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, textarea")) return;
+  /* e.target is not always an element - a key dispatched at the document
+     has no matches() - and a throw HERE would strand someone inside a
+     recording with every control hidden and no way back. */
+  if (e.target && e.target.matches && e.target.matches("input, textarea")) return;
+  /* While recording, ANY key gives the controls back and nothing else
+     happens - a stray space bar should not pause a take halfway. */
+  if (recording) { e.preventDefault(); endRecord(); return; }
+  if (e.key === "Escape" && !$("rec").hidden) { endRecord(); return; }
   if (e.key === " ") { e.preventDefault(); playing ? pause() : play(); }
   if (e.key === "ArrowRight") step(1);
   if (e.key === "ArrowLeft") step(-1);
