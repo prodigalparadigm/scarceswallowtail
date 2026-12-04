@@ -8,7 +8,7 @@
 
 import { loadBook, NoBook } from "./load.js";
 import { buildBook, offlineBook, ledgerTable, clockTable } from "./bookpages.js";
-import { scenesFrom, CLOSING_LINE } from "./scenes.js";
+import { scenesFrom, CLOSING_LINE, shotOf, moveOf, durFor } from "./scenes.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -231,7 +231,15 @@ function sceneHtml(s) {
       <h2>${esc(s.label)}</h2>${s.html || ""}</section>`;
   }
   const m = s.move || {};
-  const style = `--s0:${m.from ?? 1};--s1:${m.to ?? 1.08};--ox:${m.ox || "50%"};--oy:${m.oy || "50%"}`;
+  /* --x0/--x1 default to 0% and --dur to the flat eleven seconds, so a scene
+     that carries no shot grammar writes exactly the transform it wrote
+     before today (addendum 5, check 6). --dur was never set at all until
+     now, which meant the drift always ran eleven seconds however long its
+     scene actually was; once B5 lets durations vary, that desyncs. */
+  const style = `--s0:${m.from ?? 1};--s1:${m.to ?? 1.08};` +
+    `--ox:${m.ox || "50%"};--oy:${m.oy || "50%"};` +
+    `--x0:${m.x0 ?? 0}%;--x1:${m.x1 ?? 0}%;` +
+    `--dur:${((s.dur || DUR) / 1000)}s`;
   /* An empty plate shows first and the full one arrives over it. With no
      empty plate the scene is "solo" and the full one is simply there. */
   const solo = s.empty ? "" : " solo";
@@ -394,6 +402,23 @@ function fail(title, note) {
       body: "The people in it are composites, and the finished place is an imagining.",
       dur: 9000 },
   ];
+
+  /* Addendum 5, part B. Whatever the list came from - the engine, an
+     example's own file, or scenesFrom - resolve it here, so one rule covers
+     all three. A scene that names NONE of framing, camera or focus is left
+     exactly as it arrived; one that names any of them has its move derived,
+     with a malformed field falling back to the house plan rather than
+     throwing (check 7). */
+  const pics = SCENES.filter((s) => !s.still && !s.kind?.match(/^(title|close)$/));
+  pics.forEach((s, i) => {
+    if (!s.framing && !s.camera && !s.focus) return;
+    const shot = shotOf(s, i, pics.length - 1);
+    s.framing = shot.framing; s.camera = shot.camera;
+    s.move = moveOf(shot);
+  });
+  /* B5: a scene lasts as long as its words need. An explicit dur still wins,
+     which is how the title and closing cards keep their own timing. */
+  for (const s of SCENES) s.dur = durFor(s);
 
   $("film-which").textContent = payload.film ? "The little film, for the example" : "The little film";
   if (reduce) $("foot").textContent =

@@ -979,9 +979,14 @@ const scenes = await import(join(ROOT, "scenes.js"));
   /* Check 6: the ledger and the clock are still, and everything else drifts. */
   ok("the ledger and the clock are still cards",
     built.filter((s) => ["ledger", "clock"].includes(s.kind)).every((s) => s.still && !s.move));
+  /* This used to read the drift's direction, which stopped meaning anything
+     the moment a pan could hold one scale: from === to is "not shrinking"
+     twice in a row and the test passed anyway. It only ever went green here
+     because this fixture has two picture scenes and never reaches a pan.
+     The rule it was reaching for is B3's, so that is what it now says. */
   const moving = built.filter((s) => s.move);
-  ok("two scenes running together never drift the same way",
-    moving.every((s, i) => i === 0 || (s.move.from > s.move.to) !== (moving[i - 1].move.from > moving[i - 1].move.to)));
+  ok("no two picture scenes in a row share a camera move",
+    moving.every((s, i) => i === 0 || s.camera !== moving[i - 1].camera));
 
   /* Check 5: reduced motion. */
   const css = read("film.css");
@@ -1063,6 +1068,108 @@ const scenes = await import(join(ROOT, "scenes.js"));
     existsSync(join(ROOT, "examples/mon-frere-film/index.html")));
   ok("one player, not two: the example goes through the same film route",
     /payload\.film\?\.length/.test(sj));
+}
+
+/* =============== addendum 5, part B: shot grammar ======================= */
+{
+  const fj5 = read("film.js"), fc5 = read("film.css");
+
+  /* B2: the scale table, and the ceiling the plates set. */
+  ok("the three framings have their scale ranges",
+    scenes.SCALE.wide[0] === 1.00 && scenes.SCALE.wide[1] === 1.06 &&
+    scenes.SCALE.medium[0] === 1.10 && scenes.SCALE.medium[1] === 1.18 &&
+    scenes.SCALE.close[0] === 1.24 && scenes.SCALE.close[1] === 1.34);
+  ok("nothing is enlarged past what was drawn",
+    Math.max(...Object.values(scenes.SCALE).flat()) <= 1.34);
+
+  const mv = (f, c) => scenes.moveOf({ framing: f, camera: c, focus: null });
+  ok("push runs low to high", mv("medium", "push").from === 1.10 && mv("medium", "push").to === 1.18);
+  ok("pull runs high to low", mv("medium", "pull").from === 1.18 && mv("medium", "pull").to === 1.10);
+  ok("hold stays at the low value", mv("close", "hold").from === 1.24 && mv("close", "hold").to === 1.24);
+  const pan = mv("wide", "pan-right");
+  ok("a pan holds one scale", pan.from === pan.to);
+  ok("a pan slides by about four percent of the width",
+    Math.abs(pan.x1 - pan.x0) === scenes.PAN_PERCENT);
+  ok("the two pans go opposite ways",
+    mv("wide", "pan-left").x1 === -mv("wide", "pan-right").x1);
+  ok("a pan has overscan to slide into, so no empty edge shows",
+    (pan.from - 1) / 2 * 100 >= Math.abs(pan.x1));
+  ok("focus becomes the origin",
+    scenes.moveOf({ framing: "wide", camera: "hold", focus: { x: 55, y: 45 } }).ox === "55%");
+
+  /* CHECK 7: a malformed shot falls back to the rule and does not throw.
+     Field by field, so one bad value does not discard a good one. */
+  let threw = false, bad;
+  try { bad = scenes.shotOf({ framing: "sideways", camera: "pan-left", focus: { x: 400, y: 10 } }, 2, 5); }
+  catch (e) { threw = true; }
+  ok("a malformed shot does not throw", !threw);
+  ok("a bad framing falls back to the house plan",
+    bad && bad.framing === scenes.housePlan(2, 5).framing);
+  ok("a focus outside the picture is dropped", bad && bad.focus === null);
+  ok("a good field beside a bad one is kept", bad && bad.camera === "pan-left");
+  ok("focusOk refuses what is not a pair of numbers in range",
+    !scenes.focusOk({ x: 400, y: 10 }) && !scenes.focusOk({ x: "5", y: 5 }) &&
+    !scenes.focusOk({ x: NaN, y: 5 }) && !scenes.focusOk(null) &&
+    scenes.focusOk({ x: 0, y: 100 }));
+
+  /* CHECK 5: a book with no drawn plates still gets a plan, by rule. */
+  const many = ["people", "place", "neighbors", "ending", "people", "place"]
+    .map((k, i) => ({ kind: k, title: "P" + i, marks: [] }));
+  const plan = scenes.scenesFrom(many, { passages: [
+    { id: "people", text: "One. Two." }, { id: "place", text: "Three. Four." },
+    { id: "neighbors", text: "Five. Six." }, { id: "ending", text: "Seven. Eight." }] });
+  const pp = plan.filter((x) => !x.still);
+  ok("the first picture opens close and pulls back",
+    pp[0].framing === "close" && pp[0].camera === "pull");
+  ok("the last picture before the close is wide and holds",
+    pp.at(-1).framing === "wide" && pp.at(-1).camera === "hold");
+  ok("no two in a row move the same way, over a long book",
+    pp.every((x, i) => i === 0 || x.camera !== pp[i - 1].camera), pp.map((x) => x.camera).join(" "));
+  ok("the plan is deterministic: the same book plays the same film",
+    JSON.stringify(scenes.scenesFrom(many, { passages: [
+      { id: "people", text: "One. Two." }, { id: "place", text: "Three. Four." },
+      { id: "neighbors", text: "Five. Six." }, { id: "ending", text: "Seven. Eight." }] }))
+      === JSON.stringify(plan));
+  ok("a still card is given no shot at all",
+    plan.filter((x) => x.still).every((x) => !x.move && !x.camera && !x.framing));
+
+  /* CHECK 6: a list with no grammar plays exactly as it did. The example is
+     that list - it ships `move` and names no framing, camera or focus - so
+     it is the thing to test against. */
+  const exb = JSON.parse(read("examples/mon-frere.json"));
+  ok("the example carries no shot grammar, so it tests the old path",
+    (exb.film || []).every((x) => !x.framing && !x.camera && !x.focus));
+  ok("the player leaves a scene with no grammar alone",
+    /if \(!s\.framing && !s\.camera && !s\.focus\) return;/.test(fj5));
+  ok("the slide defaults to none, so the transform is unchanged",
+    /--x0:\$\{m\.x0 \?\? 0\}%;--x1:\$\{m\.x1 \?\? 0\}%/.test(fj5) &&
+    /translateX\(var\(--x0, 0%\)\)/.test(fc5));
+
+  /* B5, and CHECK 8: no caption is still arriving when its scene ends. The
+     second line starts at 3.2s and takes .9s to arrive. */
+  /* Twenty words sits inside the clamp; five would be floored to eight
+     seconds and prove only the floor. */
+  ok("a scene lasts as long as its words need",
+    scenes.durFor({ lines: [Array(20).fill("word").join(" ")] }) === 4000 + 350 * 20);
+  ok("two caption lines are counted together, not separately",
+    scenes.durFor({ lines: [Array(10).fill("word").join(" "), Array(10).fill("word").join(" ")] })
+      === 4000 + 350 * 20);
+  ok("it is held between eight and sixteen seconds",
+    scenes.durFor({ lines: [""] }) === 8000 &&
+    scenes.durFor({ lines: [Array(90).fill("word").join(" ")] }) === 16000);
+  ok("a still card holds longer, because it carries a table",
+    scenes.durFor({ still: true, lines: [] }) === scenes.STILL_MS &&
+    scenes.STILL_MS > 11000);
+  ok("an explicit duration still wins", scenes.durFor({ dur: 6500, lines: [] }) === 6500);
+  const ARRIVED = 3200 + 900;
+  const stillArriving = (exb.film || []).filter((x) => (x.lines || [])[1] && scenes.durFor(x) <= ARRIVED);
+  ok("no caption in the example is still arriving when its scene ends",
+    stillArriving.length === 0, stillArriving.map((x) => x.label).join(", "));
+
+  /* The desync B5 would have caused: the drift ran a flat eleven seconds
+     however long its scene was, because --dur was never written. */
+  ok("the drift runs for as long as its own scene",
+    /--dur:\$\{\(\(s\.dur \|\| DUR\) \/ 1000\)\}s/.test(fj5));
 }
 
 /* =============== addendum 5, part A: record it ========================== */

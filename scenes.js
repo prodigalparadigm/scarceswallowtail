@@ -69,7 +69,8 @@ export function isVerbatim(line, passage) {
 }
 
 /* A slow drift, alternating in and out so two scenes running together never
-   move the same way. */
+   move the same way. Kept because a scene list that carries no shot grammar
+   must still play exactly as it did (addendum 5, check 6). */
 function drift(i) {
   const out = i % 2 === 0;
   const spots = [["38%", "42%"], ["62%", "48%"], ["50%", "35%"], ["45%", "60%"]];
@@ -77,6 +78,88 @@ function drift(i) {
   return out
     ? { from: 1.02, to: 1.10, ox, oy }
     : { from: 1.10, to: 1.02, ox, oy };
+}
+
+/* ------------------------------------------------- addendum 5, part B
+ * SHOT GRAMMAR. A shot says how close we are, how the camera moves, and
+ * where the eye should rest. All three are optional everywhere: a scene
+ * without them is played by the old drift, which is what keeps every scene
+ * list written before today playing exactly as it did.
+ */
+export const FRAMINGS = ["wide", "medium", "close"];
+export const CAMERAS = ["push", "pull", "pan-left", "pan-right", "hold"];
+
+/* Plates are stored around 1800 pixels wide, so 1.34 is the ceiling. Past it
+   the picture is being enlarged past what was drawn. */
+export const SCALE = {
+  wide:   [1.00, 1.06],
+  medium: [1.10, 1.18],
+  close:  [1.24, 1.34],
+};
+export const PAN_PERCENT = 4;
+
+/* B3. A book with no drawn plates still gets a plan, by rule and without an
+   engine call. DETERMINISTIC on purpose: the same book must always play the
+   same film, so nothing here is random.
+
+     - the first picture opens close and pulls back
+     - the last picture before the closing card is wide and holds
+     - in between, a four-move cycle, which can never put the same camera
+       move on two scenes in a row and never lands on hold
+
+   `i` counts PICTURE scenes only; a still card does not move at all. */
+const CYCLE = ["push", "pan-left", "pull", "pan-right"];
+export function housePlan(i, last) {
+  if (i === 0) return { framing: "close", camera: "pull" };
+  if (last > 0 && i === last) return { framing: "wide", camera: "hold" };
+  return { framing: i % 2 ? "medium" : "wide", camera: CYCLE[(i - 1) % CYCLE.length] };
+}
+
+/* B6's guard, which stage 1 needs too: a shot that arrives malformed must
+   fall back rather than throw. Checked FIELD BY FIELD, so one bad value
+   does not throw away two good ones. */
+export function focusOk(f) {
+  return !!f && typeof f.x === "number" && typeof f.y === "number" &&
+    f.x >= 0 && f.x <= 100 && f.y >= 0 && f.y <= 100 &&
+    Number.isFinite(f.x) && Number.isFinite(f.y);
+}
+export function shotOf(scene, i, last) {
+  const plan = housePlan(i, last);
+  const s = scene || {};
+  return {
+    framing: FRAMINGS.includes(s.framing) ? s.framing : plan.framing,
+    camera: CAMERAS.includes(s.camera) ? s.camera : plan.camera,
+    focus: focusOk(s.focus) ? s.focus : null,
+  };
+}
+
+/* B2. The move the player writes, derived from the shot. A pan holds one
+   scale and slides the picture across by about four percent of its width;
+   the scale it holds is the far end of the range, so there is overscan to
+   slide into and no empty edge appears. */
+export function moveOf(shot) {
+  const [lo, hi] = SCALE[shot.framing] || SCALE.medium;
+  const ox = shot.focus ? `${shot.focus.x}%` : "50%";
+  const oy = shot.focus ? `${shot.focus.y}%` : "50%";
+  const half = PAN_PERCENT / 2;
+  if (shot.camera === "push") return { from: lo, to: hi, ox, oy, x0: 0, x1: 0 };
+  if (shot.camera === "pull") return { from: hi, to: lo, ox, oy, x0: 0, x1: 0 };
+  if (shot.camera === "hold") return { from: lo, to: lo, ox, oy, x0: 0, x1: 0 };
+  /* A camera panning right makes the picture travel left. */
+  const d = shot.camera === "pan-right" ? -1 : 1;
+  return { from: hi, to: hi, ox, oy, x0: -half * d, x1: half * d };
+}
+
+/* B5. A scene lasts as long as its words need: a long second sentence was
+   being cut off by a flat eleven seconds. Four seconds, plus a third of a
+   second a word, held between eight and sixteen. A still card holds longer
+   because it carries a table to be read rather than a sentence. */
+export const STILL_MS = 15000;
+export function durFor(scene) {
+  if (scene && scene.dur) return scene.dur;
+  if (scene && scene.still) return STILL_MS;
+  const words = (scene?.lines || []).join(" ").split(/\s+/).filter(Boolean).length;
+  return Math.max(8000, Math.min(16000, Math.round(4000 + 350 * words)));
 }
 
 /**
@@ -129,6 +212,22 @@ export function scenesFrom(pages, payload) {
       move: still ? null : drift(scenes.length),
     });
   }
+
+  /* B3. Now that the whole list is known, give every PICTURE scene its place
+     in the plan - the first and the last are fixed points, so neither can be
+     chosen until we know where the end is. Still cards are skipped entirely
+     because they do not move. The derived move replaces the plain drift. */
+  const pics = scenes.filter((x) => !x.still);
+  pics.forEach((sc, i) => {
+    const shot = shotOf(sc, i, pics.length - 1);
+    sc.framing = shot.framing;
+    sc.camera = shot.camera;
+    sc.move = moveOf(shot);
+  });
+
+  /* B5. A scene lasts as long as its words need. */
+  for (const sc of scenes) sc.dur = durFor(sc);
+
   return scenes;
 }
 

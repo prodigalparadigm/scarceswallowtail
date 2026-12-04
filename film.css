@@ -45,9 +45,12 @@
 .scene.on .kb { animation: kb calc(var(--dur, 11s) + 2.6s) linear both; }
 .scene.on .kb img.p { animation: arrive 2.6s ease 2.4s both; }
 .scene.solo.on .kb img.p { animation: none; opacity: 1; }
+/* A pan holds one scale and slides the picture across it. --x0/--x1 default
+   to 0%, so a scene that only sets a scale writes the identical transform it
+   wrote before the shot grammar existed. */
 @keyframes kb {
-  from { transform: scale(var(--s0, 1)) }
-  to   { transform: scale(var(--s1, 1.08)) }
+  from { transform: scale(var(--s0, 1)) translateX(var(--x0, 0%)) }
+  to   { transform: scale(var(--s1, 1.08)) translateX(var(--x1, 0%)) }
 }
 @keyframes arrive { from { opacity: 0 } to { opacity: 1 } }
 
