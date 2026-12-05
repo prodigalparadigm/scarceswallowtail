@@ -417,7 +417,18 @@ export function pageHtml(p, payload) {
  */
 /* Mt and No joined the list on 4 Dec 2026, at her word. Case matters: "No"
    is the one that means number, so "he said no." still ends a sentence. */
-const ABBREV = /\b(Dr|Mr|Mrs|Ms|Messrs|St|Mt|No|Prof|Rev|Sr|Jr|vs|etc|e\.g|i\.e|[A-Z])$/;
+/* Fifteen more titles joined on 4 Dec 2026, at her word: the clergy, the
+   services and the elected. Case still matters for every one of them - that
+   is what keeps "No" meaning number rather than refusal, and it is why a
+   plain lowercase word ending a sentence is unaffected by any of this. */
+const ABBREV = new RegExp("\\b(" + [
+  "Dr", "Mr", "Mrs", "Ms", "Messrs", "St", "Mt", "No", "Prof", "Rev", "Sr", "Jr",
+  "Fr", "Bro", "Msgr",                                     /* clergy */
+  "Capt", "Lt", "Sgt", "Col", "Gen", "Cmdr",               /* services */
+  "Gov", "Sen", "Rep", "Hon", "Supt", "Pres",              /* office */
+  "vs", "etc", "e\\.g", "i\\.e",
+  "[A-Z]",                                                 /* a single initial */
+].join("|") + ")$");
 
 export function splitSentences(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();

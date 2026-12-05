@@ -1093,14 +1093,38 @@ const scenes = await import(join(ROOT, "scenes.js"));
     ok(`${a}. does not end a sentence`,
       scenes.sentences(`He went, ${a}. Hallam said so. Then out.`).length === 2);
   }
+  /* HER SECOND PASSAGE, 4 Dec 2026: the clergy, the services, the elected. */
+  const Q = "We met Fr. Michael at the food pantry. Capt. Lee led the squad. " +
+    "Gov. Hale visited in May.";
+  const gotQ = scenes.sentences(Q);
+  ok("her second passage is three sentences", gotQ.length === 3, gotQ.length + " found");
+  ok("Fr. keeps its name", gotQ[0] === "We met Fr. Michael at the food pantry.");
+  ok("Capt. keeps its name", gotQ[1] === "Capt. Lee led the squad.");
+  ok("Gov. keeps its name", gotQ[2] === "Gov. Hale visited in May.");
+
+  /* Each of the fifteen on its own, so a failure says which. A following
+     CAPITAL is what makes these real tests: the lowercase rule cannot save
+     them, so only the list can. */
+  for (const a of ["Fr", "Bro", "Msgr", "Capt", "Lt", "Sgt", "Col", "Gen",
+                   "Cmdr", "Gov", "Sen", "Rep", "Hon", "Supt", "Pres"]) {
+    ok(`${a}. does not end a sentence`,
+      scenes.sentences(`${a}. Hallam went in. Then out.`).length === 2);
+  }
+
   ok("No. 5 does not end a sentence", scenes.sentences("See No. 5 below. Then stop.").length === 2);
   ok("a single initial does not end a sentence",
     scenes.sentences("She met J. R. Hart. Then she left.").length === 2);
 
   /* THE CASE TRAP: "No" means number. A plain "no" must still end a
-     sentence, or "he said no." would swallow what follows it. */
+     sentence, or "he said no." would swallow what follows it. The same guard
+     covers the fifteen titles - make this list case-insensitive and ordinary
+     words start swallowing the sentence after them. */
   ok("a plain no still ends a sentence",
     scenes.sentences("He said no. Then he left.").length === 2);
+  ok("a lowercase title still ends a sentence",
+    scenes.sentences("He is a capt. Then out.").length === 2 &&
+    scenes.sentences("She met the gen. Then out.").length === 2 &&
+    scenes.sentences("He made rep. Then out.").length === 2);
 
   /* The rule that carries every abbreviation nobody listed. */
   ok("a stop before a lowercase word does not end a sentence",
