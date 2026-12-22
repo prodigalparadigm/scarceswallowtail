@@ -1468,6 +1468,8 @@ const scenes = await import(join(ROOT, "scenes.js"));
      max height and overflow:hidden, and cut off the clock's last row. */
   ok("the page card's shape is a minimum, not a cage",
     /\.page \{[^}]*min-height:/.test(css) && !/\.page \{[^}]*overflow: hidden/.test(css));
+  ok("the card's minimum height is not a percentage, which overlaps the cards",
+    !/min-height:[^;]*%/.test(css.match(/\n\.page \{[^}]*\}/)[0]));
   ok("nothing is clipped in print either",
     /@media print \{[^}]*\.page \{ overflow: visible !important/.test(css.replace(/\s+/g, " ")));
 
