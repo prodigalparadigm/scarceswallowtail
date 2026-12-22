@@ -1461,6 +1461,17 @@ const scenes = await import(join(ROOT, "scenes.js"));
 
 }
 
+/* =============== the tab icon and the link preview ===================== */
+{
+  const pages = readdirSync(ROOT).filter((f) => f.endsWith(".html"));
+  ok("every page has the butterfly in its tab",
+    pages.length >= 6 && ["favicon.ico", "favicon.svg", "apple-touch-icon.png"].every((i) =>
+      existsSync(join(ROOT, i)) && pages.every((p) => read(p).includes(`href="${i}"`))));
+  const share = read("index.html").match(/og:image" content="https:\/\/www\.scarceswallowtail\.com\/([^"]+)"/);
+  ok("the link preview has a whole address and a picture behind it",
+    !!share && existsSync(join(ROOT, share[1])));
+}
+
 /* =============== addendum 4 ============================================ */
 {
   const css = read("style.css");
