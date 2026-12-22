@@ -14,3 +14,6 @@ api/.endpoint
 # and anything in this repo is one GitHub Pages setting away from being served.
 # The canonical copy is the zip in Downloads. Nothing has been deleted.
 skeleton_original/
+
+# Python leaves these beside the engraving engine.
+__pycache__/

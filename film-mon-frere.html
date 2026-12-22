@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The little film, for the example - Scarce Swallowtail</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=gambetta@400,500,600,401&f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="examples/mon-frere-film/frame.css">
+<link rel="stylesheet" href="examples/mon-frere-film/player.css">
+</head>
+<body class="house">
+
+<!-- The Mon Frere film. Every other book plays through film.html, which builds
+     a film out of the book; this one was drawn for its book, so it has its own
+     page. Plain scripts, no modules: it also opens straight from disk. -->
+<header class="head">
+  <a class="wordmark" href="index.html" aria-label="Scarce Swallowtail, home">Scarce <em>Swallowtail</em></a>
+  <a class="link-arrow" id="to-book" href="book.html?example=mon-frere">Back to the book <span aria-hidden="true">&rarr;</span></a>
+</header>
+
+<div class="hall"><main id="film" aria-live="off"></main></div>
+
+<nav class="bar" aria-label="The film">
+  <div class="line" id="line"><input type="range" id="scrub" min="0" step="50" value="0" aria-label="Place in the film"></div>
+  <div class="row">
+    <button class="btn" type="button" id="play">Play</button>
+    <button class="btn quiet" type="button" id="back">Back</button>
+    <button class="btn quiet" type="button" id="next">Next</button>
+    <select id="shot" aria-label="Scene"></select>
+    <span class="clock" id="clock"></span>
+    <button class="btn quiet" type="button" id="take">Film only</button>
+  </div>
+</nav>
+
+<footer class="foot">
+  <p>Space plays and pauses. The arrow keys step through. Film only hides everything but the film, and any key, or a tap, brings the rest back.</p>
+  <p id="drawn">The pictures are drawn by the site's own engraving engine, designed with Claude Opus 5.6. They are not sourced images.</p>
+  <p id="credit">Music: Erik Satie, Gymnopedie No. 1, performed by Robin Alciatore - public domain, via Musopen and Wikimedia Commons.</p>
+</footer>
+
+<!-- The score never starts by itself: only a Play press starts it. One pass
+     outlasts the film, so there is no loop. -->
+<audio id="score" preload="auto">
+  <source src="audio/gymnopedie1.mp3" type="audio/mpeg">
+  <source src="audio/gymnopedie1.ogg" type="audio/ogg">
+</audio>
+
+<script src="config.js"></script>
+<script src="testbuild.js"></script>
+<script src="examples/mon-frere-film/beats.js"></script>
+<script src="examples/mon-frere-film/plates/fx.js"></script>
+<script src="examples/mon-frere-film/wind.js"></script>
+<script src="examples/mon-frere-film/player.js"></script>
+<!-- Counted on the real site only: from disk, the path would be somebody's own folders. -->
+<script>try{location.protocol==="https:"&&navigator.sendBeacon&&navigator.sendBeacon("https://mhzitp8tad.execute-api.us-east-1.amazonaws.com/look?p="+encodeURIComponent(location.pathname))}catch(e){}</script>
+</body></html>

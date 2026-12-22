@@ -57,6 +57,8 @@ export async function loadBook(params, { offlineBook }) {
     }
     /* An example may carry its own plates. Nothing else does. */
     if (saved.film) p.film = saved.film;
+    /* Or a film of its own, on a page of its own. */
+    if (saved.film_page) p.filmPage = saved.film_page;
     return { book: offlineBook(p), payload: p };
   }
 

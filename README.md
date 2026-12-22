@@ -41,9 +41,12 @@ which beats a dead page.
     book.js             page assembly, the ledger, the marks, the print view
     style.css           the skeleton's design system plus the two new screens
     app.js              the landing page's interactions
+    film.html           any bound book, played as a film. film.js, scenes.js
+    film-mon-frere.html the example's own film. Pictures, captions and player are
+                        in examples/mon-frere-film/
     config.js           where the engine lives. A URL, never a key.
     assets/             the seven engraved plates
-    examples/           the slot for the example book. Empty on purpose.
+    examples/           the example book, and the film drawn for it
     api/lambda/         the engine
     api/infra/          deploy, budget alarm. KATHLEEN RUNS THESE.
     api/qa/harness.mjs  what has to pass before anyone sees it

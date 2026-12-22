@@ -93,6 +93,8 @@ async function boot() {
   try {
     const { book, payload } = await loadBook(params, { offlineBook });
     PAYLOAD = payload;
+    const f = document.getElementById("to-film-gen");
+    if (f && payload.filmPage) f.href = payload.filmPage;
     PAGES = build(book, payload);
     draw();
   } catch (e) {

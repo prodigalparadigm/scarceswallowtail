@@ -1,0 +1,71 @@
+/* The page around the film. The picture takes whatever height the header, the
+   controls and the test banner leave over, so all of it fits on one screen. */
+.house { background: var(--color-surface-2); display: flex; flex-direction: column; min-height: 0; height: 100dvh; }
+.head, .bar, .foot { flex: none; width: min(100%, 1180px); margin-inline: auto; padding-inline: var(--space-4); transition: opacity .5s ease; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-2); font-size: var(--text-sm); }
+.hall { flex: 1 1 0; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
+#film { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; overflow: hidden; }
+.foot { padding-block: var(--space-1) var(--space-3); text-align: center; font-size: var(--text-xs); line-height: 1.5; color: var(--color-text-muted); }
+.foot p { max-width: none; }
+
+/* While it plays, everything but the film and the test banner steps back. */
+.idle .head, .idle .bar, .idle .foot { opacity: 0; }
+.idle, .take { cursor: none; }
+.take .head, .take .bar, .take .foot, .take .testbuild { display: none; }
+
+.frame { position: absolute; inset: 0; opacity: 0; transition: opacity .8s ease; pointer-events: none; }
+.frame.on { opacity: 1; }
+.cut .frame { transition: none; }
+.frame .ln { opacity: 0; }
+.frame.on .ln, .frame.out .ln { animation: ln .6s ease both; }
+.frame .ln + .ln { animation-delay: 1.4s !important; }
+@keyframes ln { from { opacity: 0 } to { opacity: 1 } }
+
+.row { display: flex; gap: var(--space-3); align-items: center; justify-content: center; }
+.bar .btn { min-height: 44px; padding: 0 var(--space-4); white-space: nowrap; }
+.bar { font-size: var(--text-sm); }
+.quiet { background: none; color: var(--color-ink); border: 1px solid var(--color-border); }
+.quiet:hover { background: var(--color-surface); }
+.bar select { min-height: 44px; padding: 0 var(--space-3); font: inherit; color: var(--color-ink); background: none; border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); }
+.clock { min-width: 6.6em; text-align: center; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+
+/* The scrubber. Drawn by hand because Safari's own is nearly invisible here. */
+.line { position: relative; height: 40px; }
+.line input { position: absolute; inset: 0; width: 100%; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.line input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--color-primary) 0 0) 0 / var(--at, 0%) 100% no-repeat, var(--color-border); }
+.line input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--color-primary); }
+.line input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--color-border); }
+.line input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--color-primary); }
+.line input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--color-primary); }
+.line i { position: absolute; top: 28px; width: 1px; height: 7px; background: var(--color-text-muted); pointer-events: none; }
+
+/* A phone held upright: the film is as wide as the screen and the page scrolls. */
+@media (max-width: 800px) and (orientation: portrait) {
+  .house { height: auto; min-height: 100dvh; }
+  .hall { flex: none; container-type: inline-size; }
+  /* Words sized as a share of a phone's width cannot be read, so here they keep
+     a real size and the frame grows taller to hold them. */
+  #film { width: 100%; aspect-ratio: auto; height: calc(100vw * 820 / 1920 + 11.5rem); }
+  .frame { aspect-ratio: auto; height: 100%; }
+  .frame .words { top: calc(100vw * 820 / 1920 + 10px); left: 16px; right: 16px; }
+  .frame .lab { font-size: 11px; }
+  .frame .ln { font-size: 17px; line-height: 1.26; margin-top: 7px; }
+  .frame .card { padding: 0 20px; }
+  .frame .card h2, .frame .card .q { font-size: 27px; }
+  .frame .card .b { font-size: 16px; margin-top: 14px; }
+  .frame .card .s { font-size: 13px; bottom: 14px; }
+  .frame .card .fly { width: 60px; margin-bottom: 12px; }
+  .row { flex-wrap: wrap; }
+  .take .hall { flex: 1; }
+}
+/* A phone on its side: the film gets the height, the small print waits below. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .house { height: auto; }
+  .hall { flex: none; height: calc(100dvh - 130px); }
+  .take .hall { height: 100dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame, .head, .bar, .foot { transition: none; }
+  .frame.on .ln, .frame.out .ln { animation: none; opacity: 1; }
+}
+@media print { .house { display: none; } }

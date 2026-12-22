@@ -346,11 +346,12 @@ function clockHtml(payload) {
       Somebody has already built one. How long theirs took: ${esc(midSentence(payload.clockPrecedent))}</p>` : ""}`;
 }
 
-const NOTES_HTML = `
+const notesHtml = (payload) => `
   <div class="page__body">
     <p><span class="mark mark--composite">composite</span> The people in this book are not real people. Each is built out of many the team has served, and no real person is identifiable in any of them. The donor knows this, and should. Tragedy is in abundance.</p>
     <p><span class="mark mark--imagining">an imagining</span> The pages that describe the finished place describe something that does not exist yet. They are written as an imagining, not as a report.</p>
     <p><span class="mark mark--estimate">estimate, not a quote</span> Nothing in the ledger is a quote. Every figure came from the team, and every gap says so plainly rather than being filled in.</p>
+    ${payload.filmPage ? `<p>The panes of the little film carry the first two marks where they apply. They are drawn by the site's own engraving engine, designed with Claude Opus 5.6. They are not sourced images, and nobody in them is a real person.</p>` : ""}
   </div>`;
 
 function colophonHtml(payload) {
@@ -362,7 +363,9 @@ function colophonHtml(payload) {
         : "still open"}.</p>
     <p>Every word in this book came from the team that sat the interview. No figure appears that they did not give.
       Nothing was looked up, and no person was researched or profiled.</p>
-    <p style="color:var(--color-text-muted);font-size:var(--text-sm)">No pictures are drawn in this version. The panels are frames and the plates are the site's own engravings.</p>
+    <p style="color:var(--color-text-muted);font-size:var(--text-sm)">${payload.filmPage
+      ? `No pictures are drawn in the book itself. Its panels are frames and its plates are the site's own engravings. The little film is drawn: every pane is cut, line by line, by the site's own procedural engraving engine, designed with Claude Opus 5.6. None is a sourced image. They are concept sketches, here to get people dreaming and not to replace an artist.`
+      : `No pictures are drawn in this version. The panels are frames and the plates are the site's own engravings.`}</p>
   </div>`;
 }
 
@@ -373,7 +376,7 @@ export function pageHtml(p, payload) {
   if (p.kind === "ledger") return head + ledgerHtml(p.pieces) + marksHtml(p.marks);
   if (p.kind === "clock") return head + clockHtml(payload) + marksHtml(p.marks);
   if (p.kind === "asks") return head + asksHtml(p.asks) + marksHtml(p.marks);
-  if (p.kind === "notes") return head + NOTES_HTML;
+  if (p.kind === "notes") return head + notesHtml(payload);
   if (p.kind === "colophon") return head + colophonHtml(payload);
   if (p.kind === "scaffold") {
     const list = (xs) => `<ul>${xs.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ul>`;

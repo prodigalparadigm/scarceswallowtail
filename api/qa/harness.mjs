@@ -849,7 +849,8 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
     ok("no place smaller than the Hudson Valley",
       !/Millbrook|Hexham|Dutchess|Ulster|Rhinebeck|Kingston|Poughkeepsie|Columbia County/i.test(blob) &&
       /Hudson Valley/.test(blob));
-    const allowed = ["Perkins", "Guest", "Jack", "Alice Walton"];
+    /* "Claude Opus" is the model the engine was designed with, not a person. */
+    const allowed = ["Perkins", "Guest", "Jack", "Alice Walton", "Claude Opus"];
     const capNames = (blob.match(/\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g) || [])
       .filter((n) => !allowed.includes(n))
       .filter((n) => !/^(Hudson Valley|Mon Frere|Medical School|Teaching Hospital|Scarce Swallowtail|An? |The )/.test(n));
@@ -887,39 +888,88 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
   ok("a lone capital I is not lower-cased mid-sentence", /a lone capital/.test(bk));
 }
 
-/* ---------------- the example's little film ---------------------------- */
+/* ---------------- the example's own film -------------------------------
+ * Drawn for its book, December 2026, so it has its own page and player. The
+ * first film (plates by Perplexity) is retired, and nothing of it may be
+ * reachable: GitHub Pages serves this whole repository. */
+const FILM_DIR = "examples/mon-frere-film";
+const BEATS = new Function("window", read(FILM_DIR + "/beats.js") + ";return window.BEATS;")({});
+const panes = BEATS.filter((b) => b.id);
 {
-  const dir = "examples/mon-frere-film";
-  const has = existsSync(join(ROOT, dir, "index.html"));
-  ok("the film is in the repo", has);
-  if (has) {
-    const f = read(dir + "/index.html");
-    /* It arrived as a first cut addressed to one person. */
-    ok("it no longer says it is for Kathleen's eyes", !/Kathleen's eyes/i.test(f));
-    ok("it is not indexed", /name="robots" content="noindex"/.test(f));
-    /* One font vendor on this site, not two. */
-    ok("no second font vendor", !/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(f));
-    ok("it uses the site's own vendor", /api\.fontshare\.com/.test(f));
-    ok("it carries the house banner and the beacon",
-      /testbuild\.js/.test(f) && /\/look\?p=/.test(f));
-    /* The example's own rules apply to the film too. */
-    ok("no place smaller than the Hudson Valley in the film",
-      !/Millbrook|Hexham|Dutchess|Ulster|Rhinebeck|Poughkeepsie/i.test(f) && /Hudson Valley/.test(f));
-    ok("no funder named in the film", !/Foundation\b/.test(f));
-    ok("hyphens, never em dashes", !/[—–]/.test(f));
-    ok("it carries the composite and imagining marks per scene",
-      /var C='composite', I='imagining'/.test(f));
-    ok("every picture it uses is present",
-      [...f.matchAll(/src="(img\/[^"]+)"/g)].every((m) => existsSync(join(ROOT, dir, m[1]))));
-  }
+  const page = read("film-mon-frere.html"), pl = read(FILM_DIR + "/player.js"), bt = read(FILM_DIR + "/beats.js");
+  const pcss = read(FILM_DIR + "/player.css");
+  const all = page + pl + bt + pcss + read(FILM_DIR + "/frame.css") + read(FILM_DIR + "/wind.js");
+  ok("the film is fourteen beats, twelve of them pictures", BEATS.length === 14 && panes.length === 12);
+  ok("it is not indexed", /name="robots" content="noindex"/.test(page));
+  ok("no second font vendor", !/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(all) && /api\.fontshare\.com/.test(page));
+  ok("it carries the house banner and the beacon",
+    /src="config\.js"[\s\S]*src="testbuild\.js"/.test(page) && /\/look\?p=/.test(page));
+  ok("no place smaller than the Hudson Valley in the film",
+    !/Millbrook|Hexham|Dutchess|Ulster|Rhinebeck|Poughkeepsie/i.test(all) && /Hudson Valley/.test(bt));
+  ok("no funder named in the film", !/Foundation\b/.test(all));
+  ok("hyphens, never em dashes, in the film", !/[\u2014\u2013]/.test(all));
+  ok("every file the page asks for is there",
+    [...page.matchAll(/(?:src|href)="([^":?#]+)(?:\?[^"]*)?"/g)].every((m) => existsSync(join(ROOT, m[1]))));
+
+  /* The pictures. */
+  const fx = new Function("window", read(FILM_DIR + "/plates/fx.js") + ";return window.FX;")({});
+  ok("every pane has its picture and its motion",
+    panes.every((b) => existsSync(join(ROOT, FILM_DIR, "plates", b.id + ".svg")) && fx[b.id]));
+  ok("the motion the page plays is the motion on file",
+    panes.every((b) => fx[b.id] === read(`${FILM_DIR}/plates/${b.id}.fx.svg`).replace("<svg ", '<svg class="fx" ')));
+  ok("every pane carries a description", panes.every((b) => (b.alt || "").length > 40 && !/["<>]/.test(b.alt)));
+  ok("and it is the description the engine wrote into the picture",
+    panes.every((b) => read(`${FILM_DIR}/plates/${b.id}.svg`).includes(`aria-label="${b.alt}"`)));
+  ok("the pictures are drawn lines, with no image inside",
+    panes.every((b) => !/<image\b|data:image|href="http/.test(read(`${FILM_DIR}/plates/${b.id}.svg`))));
+  ok("the engine that draws them ships with them",
+    ["engrave", "people", "plates", "scene", "stage", "bundle"].every((n) => existsSync(join(ROOT, FILM_DIR, "engine", n + ".py"))));
+
+  /* The marks. A pane with people says composite; the finished place, and
+     everything that happens in it, says an imagining. */
+  const PEOPLE_FREE = ["neighbors", "place"], NOT_YET = ["door", "window", "team", "whotheyare", "place", "tenyears", "howheknows"];
+  ok("people are marked composite", panes.every((b) => b.marks.includes("composite") === !PEOPLE_FREE.includes(b.id)));
+  ok("the finished place is marked an imagining", panes.every((b) => b.marks.includes("imagining") === NOT_YET.includes(b.id)));
+
+  /* The player. */
+  ok("the film never starts by itself", !/\s(autoplay|loop)\b/.test(page.match(/<audio[^>]*>/)[0]) &&
+    /\nseek\(starts\[[^\n]*\);\s*$/.test(pl));
+  ok("the film plays mp3 first, then ogg",
+    page.indexOf("audio/gymnopedie1.mp3") > 0 && page.indexOf("audio/gymnopedie1.mp3") < page.indexOf("audio/gymnopedie1.ogg"));
+  ok("the film credits the music and says how the pictures were made",
+    /Satie[\s\S]*Robin Alciatore[\s\S]*Musopen/.test(page) && /drawn by the site's own engraving engine, designed with Claude Opus 5\.6/.test(page));
+  ok("Film only hides everything else", [".head", ".bar", ".foot", ".testbuild"].every((k) => pcss.includes(".take " + k)));
+  ok("a tap leaves Film only, because a phone has no keys", /pointerType !== "mouse"/.test(pl));
+  ok("with reduced motion the film's pictures hold still",
+    /prefers-reduced-motion: reduce/.test(pcss) && /prefers-reduced-motion: reduce/.test(read(FILM_DIR + "/frame.css")));
+
+  /* Running time, by the player's own rule. */
+  const dur = new Function("b", pl.match(/const words = .*\n/)[0] + pl.match(/const dur = .*\n/)[0] + "return dur(b);");
+  const ms = BEATS.reduce((a, b) => a + dur(b), 0);
+  ok("the film runs about two minutes, inside one pass of the score", ms > 115000 && ms < 130000, `${(ms / 1000).toFixed(1)}s vs score 184s`);
+
+  /* The first film is gone, and the audition with it. */
+  ok("nothing of the retired plates can be reached",
+    !existsSync(join(ROOT, FILM_DIR, "img")) && !existsSync(join(ROOT, FILM_DIR, "index.html")) &&
+    !existsSync(join(ROOT, "audition/old")));
+  /* The words on the book's own pages, for this book and not for others. */
+  const P = { filmPage: "film-mon-frere.html" };
+  ok("the example's book says how the panes were made, twice",
+    ["notes", "colophon"].every((kind) => /engraving engine, designed with Claude Opus 5\.6/.test(pagesmod.pageHtml({ kind }, P))));
+  ok("no other book claims drawn panes",
+    ["notes", "colophon"].every((kind) => !/Opus/.test(pagesmod.pageHtml({ kind }, {}))));
+}
+{
   /* Superseded by the film brief, stage 1 item 1: every bound book plays as
      a film, so the link is no longer example-only. */
   ok("the banner tells the truth on the film's pages too",
     /mon-frere\/\.test\(location\.pathname\)/.test(read("testbuild.js")));
-  ok("the front page offers the film", /film\.html\?example=mon-frere/.test(read("index.html")));
-  ok("the delivered reference is kept, but is not what the site links to",
-    existsSync(join(ROOT, "examples/mon-frere-film/index.html")) &&
-    !/href="examples\/mon-frere-film\//.test(read("index.html")));
+  ok("the front page offers the film", /href="film-mon-frere\.html"/.test(read("index.html")));
+  ok("old links to the example's film are sent on",
+    JSON.parse(read("examples/mon-frere.json")).film_page === "film-mon-frere.html" &&
+    /p\.filmPage = saved\.film_page/.test(read("load.js")) &&
+    /if \(payload\.filmPage\) \{ location\.replace\(payload\.filmPage\); return; \}/.test(read("film.js")) &&
+    /f\.href = payload\.filmPage/.test(read("book.js")));
 }
 
 /* =============== the film, stage 1 ==================================== */
@@ -1020,12 +1070,7 @@ const scenes = await import(join(ROOT, "scenes.js"));
   ok("the controls stay reachable on a phone",
     /@media \(max-width: 640px\)/.test(css) && /position: sticky/.test(css));
 
-  /* Check 4: the example plays its own plates, scene for scene. */
   const ex = JSON.parse(read("examples/mon-frere.json"));
-  ok("the example ships a scene list", Array.isArray(ex.film) && ex.film.length === 10);
-  ok("its plates are all present",
-    ex.film.every((s) => existsSync(join(ROOT, s.full)) &&
-      (!s.empty || existsSync(join(ROOT, s.empty)))));
   /* HER RULING, 29 Nov 2026. The example's captions are AUTHORED, and she
      chose the first cut's wording over her sentences quoted whole. That cut
      trims a quotation, splits one sentence across two beats and writes
@@ -1051,22 +1096,23 @@ const scenes = await import(join(ROOT, "scenes.js"));
   const hay = norm(said);
   const isHers = (q) => hay.includes(stripEnd(norm(q)));
 
-  const allSpans = ex.film.flatMap((s) => (s.lines || []).flatMap(quoted));
+  const allSpans = panes.flatMap((s) => s.lines.flatMap(quoted));
   const notHers = allSpans.filter((q) => !isHers(q));
   ok("every quotation in the example is her own speech",
     allSpans.length >= 8 && notHers.length === 0,
     notHers.slice(0, 2).join(" | ") || `${allSpans.length} spans`);
+  /* The two beats added in December are not narration: they are her sentences,
+     whole, so they are held to ITEM 5 like anybody else's. */
+  ok("the two new beats are her sentences, whole",
+    panes.filter((b) => ["whotheyare", "howheknows"].includes(b.id))
+      .every((b) => b.lines.every((l) => hay.includes(norm(l)))));
   ok("an invented quotation would be caught",
     !isHers("we will build a helipad on the roof"));
   /* The rule the example is NOT exempt from: nothing may be attributed to a
      named private person, and no funder may be named. Checked elsewhere. */
   ok("a generated film is still held to ITEM 5",
     /lines = lines\.filter\(\(l\) => isVerbatim\(l, passage\)\)/.test(read("scenes.js")));
-  ok("the example's scenes carry their marks",
-    ex.film.filter((s) => (s.marks || []).includes("imagining")).length >= 4);
-  ok("the delivered reference is kept for comparison",
-    existsSync(join(ROOT, "examples/mon-frere-film/index.html")));
-  ok("one player, not two: the example goes through the same film route",
+  ok("a scene list that comes with a book still plays through film.html",
     /payload\.film\?\.length/.test(sj));
 }
 
@@ -1221,12 +1267,7 @@ const scenes = await import(join(ROOT, "scenes.js"));
   ok("a still card is given no shot at all",
     plan.filter((x) => x.still).every((x) => !x.move && !x.camera && !x.framing));
 
-  /* CHECK 6: a list with no grammar plays exactly as it did. The example is
-     that list - it ships `move` and names no framing, camera or focus - so
-     it is the thing to test against. */
-  const exb = JSON.parse(read("examples/mon-frere.json"));
-  ok("the example carries no shot grammar, so it tests the old path",
-    (exb.film || []).every((x) => !x.framing && !x.camera && !x.focus));
+  /* CHECK 6: a list with no grammar plays exactly as it did. */
   ok("the player leaves a scene with no grammar alone",
     /if \(!s\.framing && !s\.camera && !s\.focus\) return;/.test(fj5));
   ok("the slide defaults to none, so the transform is unchanged",
@@ -1249,10 +1290,8 @@ const scenes = await import(join(ROOT, "scenes.js"));
     scenes.durFor({ still: true, lines: [] }) === scenes.STILL_MS &&
     scenes.STILL_MS > 11000);
   ok("an explicit duration still wins", scenes.durFor({ dur: 6500, lines: [] }) === 6500);
-  const ARRIVED = 3200 + 900;
-  const stillArriving = (exb.film || []).filter((x) => (x.lines || [])[1] && scenes.durFor(x) <= ARRIVED);
-  ok("no caption in the example is still arriving when its scene ends",
-    stillArriving.length === 0, stillArriving.map((x) => x.label).join(", "));
+  ok("no caption can still be arriving when its scene ends",
+    scenes.durFor({ lines: ["a b c", "d e f"] }) > 3200 + 900);
 
   /* The desync B5 would have caused: the drift ran a flat eleven seconds
      however long its scene was, because --dur was never written. */
@@ -1337,24 +1376,7 @@ const scenes = await import(join(ROOT, "scenes.js"));
 
 /* =============== the map's routes ====================================== */
 {
-  const exj = JSON.parse(read("examples/mon-frere.json"));
-  const map = (exj.film || []).find((x) => x.label === "The neighbors");
   const fj3 = read("film.js"), fc2 = read("film.css");
-
-  ok("the map scene ships its routes", !!map && !!map.routes);
-  ok("there is one route per village, four in all",
-    map?.routes?.paths?.length === 4, String(map?.routes?.paths?.length));
-  ok("every route is a path command, not prose",
-    (map?.routes?.paths || []).every((d) => /^M[\d\s.]+Q[\d\s.]+$/.test(d)));
-
-  /* THE COLLISION THIS GUARDS: `lines` is already the captions. If the
-     routes were ever put under `lines` the captions would vanish and the
-     drawing would be fed sentences. They are separate keys, and the map
-     scene has to carry BOTH. */
-  ok("the routes do not sit under the captions key",
-    Array.isArray(map?.lines) && map.lines.length > 0 && !Array.isArray(map?.routes));
-  ok("the map still has its captions as well as its routes",
-    (map?.lines || []).length === 2 && (map?.routes?.paths || []).length === 4);
 
   ok("the player draws them", /function routesSvg/.test(fj3) &&
     /class="routes"/.test(fj3) && /routesSvg\(s\)/.test(fj3));
@@ -1437,13 +1459,6 @@ const scenes = await import(join(ROOT, "scenes.js"));
   ok("the credit is NOT inside the element boot() overwrites",
     !/Satie/.test(foot) && /id="credit"/.test(fh));
 
-  /* One pass has to outlast the film, or the claim of "no loop" is wrong.
-     The score is 183.6s; the example's film is its scene list plus the
-     title and closing cards. */
-  const exf = JSON.parse(read("examples/mon-frere.json")).film || [];
-  const filmMs = 6500 + exf.reduce((a, x) => a + (x.dur || 11000), 0) + 9000;
-  ok("one pass of the score outlasts the example film, so no loop is needed",
-    183600 > filmMs, `film ${(filmMs / 1000).toFixed(0)}s vs score 184s`);
 }
 
 /* =============== addendum 4 ============================================ */

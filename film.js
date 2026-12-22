@@ -377,6 +377,10 @@ function fail(title, note) {
     return;
   }
 
+  /* A film drawn for its own book has its own page. Old links land here
+     first, so they are sent on. */
+  if (payload.filmPage) { location.replace(payload.filmPage); return; }
+
   /* This is the DONOR'S book. The team's scaffold is built by a different
      function that this file neither imports nor calls, which is how item 2
      is kept: there is no money page in the input at all. */
