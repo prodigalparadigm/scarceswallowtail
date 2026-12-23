@@ -9,11 +9,11 @@ import { CONFIG } from "./config.mjs";
 import { takeToken, takeDailyBudget } from "./ratelimit.mjs";
 import {
   INTERVIEW_SYSTEM, InterviewTurn, interviewPrompt,
-  ASSEMBLE_SYSTEM, Book, assemblePrompt, RAIL_RETRY,
+  ASSEMBLE_SYSTEM, Book, shapeBook, assemblePrompt, RAIL_RETRY,
 } from "./engine.mjs";
 import { checkTurn, hyphensDeep, dossierAsk, numbersRail, looksLikeNameList } from "./rails.mjs";
 import { safeDetail } from "./safelog.mjs";
-import { byId, CHAPTERS, STORY_CHAPTERS, DOSSIER_DECLINE, ROLES_ONLY, LIST_REPLY } from "./spine.mjs";
+import { byId, CHAPTERS, STORY_CHAPTERS, clockRows, DOSSIER_DECLINE, ROLES_ONLY, LIST_REPLY } from "./spine.mjs";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const lambda = new LambdaClient({});
@@ -67,8 +67,10 @@ const now = () => Math.floor(Date.now() / 1000);
 
 const classify = (e) => {
   const m = String(e?.message ?? "");
-  if (/Unterminated string|Failed to parse structured output|Unexpected end of JSON/i.test(m))
-    return "too_long";
+  if (/Unterminated string|Unexpected end of JSON/i.test(m)) return "too_long";
+  /* Whole, readable, and not the shape that was asked for. This used to be
+     filed under too_long, which sent people looking for the wrong thing. */
+  if (/Failed to parse structured output/i.test(m)) return "bad_shape";
   if (e?.status) return "api_" + e.status;
   return e?.kind || e?.name || "error";
 };
@@ -76,7 +78,7 @@ const classify = (e) => {
 /* ================================================================ a turn
    Synchronous. A turn is short enough to finish inside the request, which is
    what lets the page feel like a conversation rather than a job queue. */
-async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
+async function runTurn({ chapterId, question, answer, soFar, fork, boxes = [] }, note) {
   const chapter = byId(chapterId);
   if (!chapter) return { error: "bad_chapter", message: "Unknown chapter." };
 
@@ -119,7 +121,7 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
 
   const messages = [{ role: "user", content: interviewPrompt({
     chapter: chapter.title, question, answer, soFar, fork,
-    composite: !!chapter.composite, ahead,
+    composite: !!chapter.composite, ahead, boxes,
   }) }];
 
   let usage = { input: 0, output: 0 };
@@ -155,7 +157,8 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
 
     /* The rails. The team's own words for this turn, plus everything they have
        already said, are the ONLY source a number may come from. */
-    const said = [answer, ...(soFar || []).map((s) => s.text)].join("\n");
+    const said = [answer, ...boxes.map((b) => `${b.label} ${b.value}`),
+      ...(soFar || []).map((s) => s.text)].join("\n");
     const { clean, findings } = checkTurn(res.parsed_output, said, chapterId);
 
     if (!findings.length) {
@@ -164,7 +167,7 @@ async function runTurn({ chapterId, question, answer, soFar, fork }, note) {
          so a spill can never overwrite a chapter the team has already
          settled. */
       const okAhead = new Set(ahead);
-      clean.also_file = (clean.also_file || []).filter((x) => okAhead.has(x?.chapter));
+      clean.also_file = (clean.also_file || []).filter((x) => okAhead.has(x?.chapter)).slice(0, 2);
       /* The model wrote a draft on the first live call but left `notice` as
          "none", so the page never told the visitor what the box was. Derived
          here rather than trusted: if there is a draft, that is the notice. */
@@ -240,7 +243,8 @@ async function runAssemble(payload, note) {
   const said = [
     ...payload.passages.map((p) => p.text),
     ...(payload.pieces || []).map((p) => `${p.name} ${p.amount || ""} ${p.where || ""}`),
-    payload.clock || "",
+    payload.clock || "", payload.clockYear || "",
+    ...clockRows(payload.clockYear, payload.clock).map((r) => String(r.year)),
     payload.project || "",
   ].join("\n");
 
@@ -272,7 +276,8 @@ async function runAssemble(payload, note) {
     if (!res.parsed_output)
       throw Object.assign(new Error("unparsed"), { kind: "unparsed" });
 
-    const book = hyphensDeep(res.parsed_output);
+    const book = shapeBook(hyphensDeep(res.parsed_output));
+    if (!book) throw Object.assign(new Error("missing chapter"), { kind: "bad_shape" });
 
     /* Every caption, title and scaffold item, against everything the team
        typed. The ledger is not checked here because the model never sees it:
@@ -467,6 +472,8 @@ export async function handler(event) {
         answer,
         soFar: Array.isArray(payload?.soFar) ? payload.soFar.slice(-12) : [],
         fork: payload?.fork || null,
+        boxes: (Array.isArray(payload?.boxes) ? payload.boxes : []).slice(0, 30)
+          .map((b) => ({ label: String(b?.label ?? "").slice(0, 200), value: String(b?.value ?? "").slice(0, 600) })),
       }, note);
       if (turn.error) return J(400, turn);
       note("turn_done", { chapter: chapterId, ...(turn.usage || {}), retried: !!turn.retried });

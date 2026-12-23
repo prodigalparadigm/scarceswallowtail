@@ -79,6 +79,15 @@ export function safeDetail(e) {
     }
   }
 
+  /* A reply that was not the shape asked for: which field, and which rule. The
+     fields are ours and the rules are zod's, so neither can carry an answer. */
+  if (out.json === "unparsed_structured_output") {
+    const rules = [...msg.matchAll(/"code":\s*"(too_big|too_small|invalid_type|invalid_value|unrecognized_keys)"/g)].map((m) => m[1]);
+    const fields = [...msg.matchAll(/"(title|cover_line|people_pages|place_pages|ending_pages|scaffold_items|captions|reflection|passage|followup|draft_composite|also_file|chapter|notice)"/g)].map((m) => m[1]);
+    if (rules.length) out.rules = [...new Set(rules)].join(",");
+    if (fields.length) out.fields = [...new Set(fields)].join(",");
+  }
+
   const reqId = e?.request_id ?? e?.requestID ?? e?.headers?.["request-id"];
   if (REQ_ID.test(String(reqId ?? ""))) out.request_id = reqId;
 

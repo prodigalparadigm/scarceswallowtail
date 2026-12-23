@@ -63,6 +63,19 @@ a, button, input, textarea, select { transition: color var(--transition-interact
 .nav { display: flex; gap: var(--space-8); }
 .nav a { font-size: var(--text-sm); color: var(--color-text-muted); text-decoration: none; padding-block: var(--space-3); }
 .nav a:hover { color: var(--color-ink); }
+.nav a { white-space: nowrap; }
+.header .btn { white-space: nowrap; }
+/* Where the row of links does not fit, the same links open from a menu. */
+.menu { display: none; position: relative; margin-left: auto; }
+.menu summary { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--color-ink); cursor: pointer; list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: ''; width: .5em; height: .5em; margin: -.25em 0 0 .6em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.menu[open] summary::after { margin-top: .2em; transform: rotate(225deg); }
+.menu ul { position: absolute; right: 0; top: 100%; min-width: 15rem; padding: var(--space-2); background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: 0 18px 40px oklch(0.3 0.05 60 / 0.18); }
+.menu a { display: block; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); color: var(--color-ink); text-decoration: none; border-radius: var(--radius-sm); }
+.menu a:hover { background: var(--color-surface); }
+@media (max-width: 1160px) { .header:has(.menu) .nav { display: none; } .menu { display: block; } }
+@media (max-width: 460px) { .header:has(.menu) .header__inner { gap: var(--space-1); padding-inline: var(--space-3); } .header:has(.menu) .btn { padding-inline: var(--space-2); font-size: var(--text-xs); } .menu summary { padding-inline: var(--space-2); } }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: var(--space-3) var(--space-6); background: var(--color-primary); color: #fdf3de; font-size: var(--text-sm); font-weight: 500; text-decoration: none; border-radius: var(--radius-sm); letter-spacing: .01em; }
@@ -188,7 +201,6 @@ a, button, input, textarea, select { transition: color var(--transition-interact
 
 /* Responsive */
 @media (max-width: 1040px) {
-  .nav { display: none; }
   .tray { grid-template-columns: repeat(2, 1fr); }
   .specimen--feature { grid-row: auto; }
   .stages { grid-template-columns: repeat(2, 1fr); }
@@ -353,7 +365,32 @@ a, button, input, textarea, select { transition: color var(--transition-interact
 
 /* a quiet secondary button */
 .btn--quiet { background: none; color: var(--color-text-muted); border: 1px solid var(--color-border); }
-.btn--quiet:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+.btn--quiet:hover { background: var(--color-surface); color: var(--color-text); border-color: var(--color-text-muted); }
+/* A choice that has been made, in any row of choices. */
+.btn[aria-pressed='true'] { background: var(--color-ink); border: 1px solid var(--color-ink); color: var(--color-text-inverse); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* fix list, 22 Dec 2026: words the tool added, a follow-up's own box, the
+   lines looked over before binding, and the question that clears a project */
+.iv__added { margin-top: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px dashed var(--color-primary); border-radius: var(--radius-md); }
+.iv__added > p { font-size: var(--text-sm); }
+.iv__added ul, .review ul { list-style: none; }
+.iv__added li, .review li { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); }
+.iv__added li p { font-family: var(--font-display); }
+.iv__added mark { background: oklch(0.8 0.12 75 / .55); color: inherit; padding-inline: 2px; border-radius: 2px; }
+.iv__more { padding-top: var(--space-4); border-top: 1px solid var(--color-divider); }
+.iv__passage label.iv__more-q { font-family: var(--font-display); font-size: var(--text-base); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--color-ink); margin-top: var(--space-2); }
+.iv__more textarea { min-height: 72px; border-style: solid; }
+.review { margin-top: var(--space-8); padding: var(--space-5) var(--space-6) var(--space-6); background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.review h2 { font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-ink); }
+.review > p { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--color-text-muted); }
+.review__from { font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted); }
+.review textarea { width: 100%; margin-top: var(--space-2); padding: var(--space-3); background: #fff8ea; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-family: var(--font-display); line-height: 1.5; resize: vertical; field-sizing: content; }
+.review > .btn { margin-top: var(--space-6); }
+.ask { margin: auto; width: min(32rem, calc(100vw - 2rem)); padding: var(--space-6); background: var(--color-surface-2); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: 0 18px 40px oklch(0.3 0.05 60 / 0.3); }
+.ask::backdrop { background: oklch(0.2 0.02 60 / .55); }
+.ask h2 { font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-ink); }
+.ask p { margin-top: var(--space-3); font-size: var(--text-sm); }
 
 /* the piece-by-piece sub-form */
 .pieces { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
@@ -410,11 +447,14 @@ a, button, input, textarea, select { transition: color var(--transition-interact
    content was the image - so the image rendered at natural size and spilled.
    Giving the panel a definite box and taking the image out of flow fixes it
    the same way on every page, on screen and in print. */
-.page__panel { position: relative; flex: 1 1 auto; min-height: 140px; overflow: hidden;
+/* The frame is the picture's own shape, as large as the card allows. A wide
+   frame around a tall engraving showed it the size of a stamp. */
+.page__panel { position: relative; flex: 0 0 auto; align-self: center; overflow: hidden;
+               width: min(100%, 27rem * var(--w, 3) / var(--h, 2)); aspect-ratio: var(--w, 3) / var(--h, 2);
                border: 1px solid var(--color-border); border-radius: var(--radius-sm);
                background: #fff8ea; display: grid; place-items: center; padding: var(--space-6); text-align: center; }
-.page__panel img { position: absolute; inset: var(--space-4); width: calc(100% - var(--space-8));
-                   height: calc(100% - var(--space-8)); object-fit: contain; mix-blend-mode: multiply; }
+.page__panel img { position: absolute; inset: var(--space-2); width: calc(100% - var(--space-4));
+                   height: calc(100% - var(--space-4)); object-fit: contain; mix-blend-mode: multiply; }
 .page__panel-note { font-size: var(--text-xs); color: var(--color-text-muted); max-width: 30ch; }
 .page__marks { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
 .mark { font-size: var(--text-xs); letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted);
@@ -442,8 +482,9 @@ a, button, input, textarea, select { transition: color var(--transition-interact
 .scaffold { font-family: var(--font-body); font-size: var(--text-sm); line-height: 1.6; }
 .scaffold h3 { font-family: var(--font-display); font-size: var(--text-lg); margin-top: var(--space-5); color: var(--color-ink); }
 .scaffold ul { margin-top: var(--space-3); padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
-.scaffold li { display: grid; grid-template-columns: 1.4rem 1fr; gap: var(--space-2); }
-.scaffold li::before { content: '\2610'; color: var(--color-primary); }
+.scaffold label { display: grid; grid-template-columns: 1.4rem 1fr; gap: var(--space-2); align-items: start; padding-block: var(--space-1); cursor: pointer; }
+.scaffold input { width: 1.05rem; height: 1.05rem; margin-top: .3em; accent-color: var(--color-primary); }
+.scaffold input:checked + span { color: var(--color-text-muted); }
 
 @media print {
   @page { margin: 16mm; }
@@ -522,3 +563,10 @@ a, button, input, textarea, select { transition: color var(--transition-interact
   .ledger td::before { content: none !important; }
   .ledger tr { break-inside: avoid; page-break-inside: avoid; }
 }
+
+/* A price is not broken in the middle of a word. */
+.ledger td { hyphens: manual; }
+/* The narrowest phones: the same button is the first thing under the picture. */
+@media (max-width: 370px) { .header:has(.menu) .btn { display: none; } }
+/* On paper the checklist sits closer, so the last note stays on its page. */
+@media print { .scaffold label { padding-block: 0; } .scaffold li { margin-block: 0; } .scaffold ul { gap: var(--space-1); } }

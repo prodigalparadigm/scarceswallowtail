@@ -7,7 +7,7 @@
  */
 
 import { loadBook, NoBook } from "./load.js";
-import { buildBook, offlineBook, ledgerTable, clockTable } from "./bookpages.js";
+import { buildBook, bookTitle, offlineBook } from "./bookpages.js";
 import { scenesFrom, CLOSING_LINE, shotOf, moveOf, durFor, longEnough } from "./scenes.js";
 
 const params = new URLSearchParams(location.search);
@@ -26,6 +26,40 @@ const MARKS = {
 
 const DUR = 11000;
 let SCENES = [], at = -1, playing = false, timer = null, lineTimer = null;
+
+/* One clock. `off` is how far into the scene we are, and while it plays the
+   place is read from the time it started. The time bar, the drift and the
+   music all follow it, so a place on the bar always looks the same. */
+let off = 0, t0 = 0, END = 0, starts = [];
+const lengthOf = (i) => SCENES[i]?.dur || DUR;
+const into = () => Math.min(lengthOf(at), playing ? performance.now() - t0 : off);
+const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+function drawBar() {
+  if (at < 0) return;
+  const T = Math.min(END, starts[at] + into());
+  $("scrub").value = T;
+  $("scrub").style.setProperty("--at", `${100 * T / END}%`);
+  $("scrub").setAttribute("aria-valuetext", `${mmss(T)}, ${$("shot").options[at]?.text || ""}`);
+  $("count").textContent = `${mmss(T)} / ${mmss(END)}`;
+}
+function barLoop() { if (playing) { drawBar(); requestAnimationFrame(barLoop); } }
+
+/* The scene's own movement, put where the clock is. Transitions are left
+   alone: they belong to the change of scene. */
+function moveTo(ms) {
+  const el = $("stage").querySelectorAll(".scene")[at];
+  for (const a of el?.getAnimations?.({ subtree: true }) || []) {
+    if (!a.animationName) continue;
+    a.currentTime = ms;
+    playing ? a.play() : a.pause();
+  }
+}
+function seek(T) {
+  let i = SCENES.length - 1;
+  while (i && starts[i] > T) i--;
+  show(i, Math.max(0, T - starts[i]));
+}
 
 /* ---------------------------------------------------------------- score
  *
@@ -142,6 +176,18 @@ function askToRecord() {
   $("rec-begin").textContent = "Begin";
 }
 
+/* The film and nothing else, straight away. The same clean frame recording
+   uses, without the countdown. Any key, or a tap, brings the rest back. */
+function filmOnly() {
+  pause();
+  recording = true;
+  document.documentElement.classList.add("recording");
+  document.activeElement?.blur();
+  nudgePointer();
+  if (at >= SCENES.length - 1) show(0);
+  play();
+}
+
 function beginRecord() {
   if (reduce && !motionOk) {   /* the yes from A5, now given */
     motionOk = true;
@@ -188,9 +234,13 @@ function playOne() {
   pause();
   const i = at < 0 ? 0 : at;
   const node = [...$("stage").querySelectorAll(".scene")][i];
+  if (node) { node.classList.remove("on"); void node.offsetWidth; }
+  playing = true;
+  $("play").textContent = "Pause";
+  t0 = performance.now();
   show(i);
-  if (node) { node.classList.remove("on"); void node.offsetWidth; node.classList.add("on"); }
   scoreGo(false);
+  barLoop();
   clearTimeout(timer);
   timer = setTimeout(() => { pause(); }, SCENES[i]?.dur || DUR);
 }
@@ -263,10 +313,21 @@ function render() {
     dots.appendChild(b);
   });
   $("cap").hidden = false;
+
+  starts = []; END = 0;
+  for (let i = 0; i < SCENES.length; i++) { starts.push(END); END += lengthOf(i); }
+  $("scrub").max = END;
+  const twins = {};
+  $("shot").innerHTML = SCENES.map((s, i) => {
+    let name = s.label || (s.kind === "title" ? "Title card" : s.kind === "close" ? "Closing card" : "Scene");
+    twins[name] = (twins[name] || 0) + 1;
+    if (twins[name] > 1) name += ` (${twins[name]})`;
+    return `<option value="${i}">${i + 1}. ${esc(name)}</option>`;
+  }).join("");
 }
 
 /* ----------------------------------------------------------------- play */
-function show(i) {
+function show(i, ms = 0) {
   at = Math.max(0, Math.min(SCENES.length - 1, i));
   const nodes = [...$("stage").querySelectorAll(".scene")];
   nodes.forEach((n, k) => n.classList.toggle("on", k === at));
@@ -275,7 +336,11 @@ function show(i) {
 
   const s = SCENES[at];
   $("eyebrow").textContent = s.label || "";
-  $("count").textContent = `${at + 1} / ${SCENES.length}`;
+  $("shot").value = at;
+  off = ms;
+  t0 = performance.now() - ms;
+  moveTo(ms);
+  drawBar();
 
   /* The second line arrives a few seconds after the first. */
   clearTimeout(lineTimer);
@@ -288,8 +353,8 @@ function show(i) {
   l1.classList.remove("on"); l2.classList.remove("on");
   if (a) requestAnimationFrame(() => l1.classList.add("on"));
   if (b) {
-    if (reduce) l2.classList.add("on");
-    else lineTimer = setTimeout(() => l2.classList.add("on"), 3200);
+    if (reduce || !playing || ms > 3200) l2.classList.add("on");
+    else lineTimer = setTimeout(() => l2.classList.add("on"), 3200 - ms);
   }
 
   $("marks").innerHTML = (s.marks || []).map((k) => {
@@ -324,11 +389,18 @@ function play() {
   const restart = at >= SCENES.length - 1;
   scoreGo(restart);
   if (restart) show(0);
-  timer = setTimeout(tick, SCENES[at]?.dur || DUR);
+  /* The score picks up where the bar is, so the same scene has the same bars. */
+  else try { score.currentTime = (starts[at] + off) / 1000; } catch (e) {}
+  t0 = performance.now() - off;
+  moveTo(off);
+  barLoop();
+  timer = setTimeout(tick, lengthOf(at) - off);
 }
 
 function pause() {
+  off = at < 0 ? 0 : into();
   playing = false;
+  if (at >= 0) { moveTo(off); drawBar(); }
   $("play").textContent = "Play";
   clearTimeout(timer);
   /* This also covers the end of a run: tick() calls pause() when it reaches
@@ -341,6 +413,18 @@ $("back").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
 $("one").addEventListener("click", playOne);
 $("record").addEventListener("click", askToRecord);
+$("take").addEventListener("click", () => { if (reduce) return; filmOnly(); });
+$("shot").addEventListener("change", (e) => { pause(); show(+e.target.value); });
+let wasPlaying = false;
+$("scrub").addEventListener("input", (e) => {
+  if (playing) { wasPlaying = true; pause(); }
+  seek(+e.target.value);
+});
+$("scrub").addEventListener("change", () => { if (wasPlaying) play(); wasPlaying = false; });
+/* A phone has no keys, so a tap is what brings the controls back. */
+document.addEventListener("pointerdown", (e) => {
+  if (recording && e.pointerType !== "mouse" && $("rec").hidden) endRecord();
+});
 $("rec-begin").addEventListener("click", beginRecord);
 $("rec-cancel").addEventListener("click", endRecord);
 document.addEventListener("mousemove", nudgePointer);
@@ -353,6 +437,10 @@ document.addEventListener("keydown", (e) => {
      happens - a stray space bar should not pause a take halfway. */
   if (recording) { e.preventDefault(); endRecord(); return; }
   if (e.key === "Escape" && !$("rec").hidden) { endRecord(); return; }
+  /* On a button, space presses that button; on the menu it opens it. */
+  const on = e.target?.closest?.("button, a, select, input");
+  if (on && on.id !== "scrub") return;
+  if (on && e.key !== " ") return;
   if (e.key === " ") { e.preventDefault(); playing ? pause() : play(); }
   if (e.key === "ArrowRight") step(1);
   if (e.key === "ArrowLeft") step(-1);
@@ -392,17 +480,10 @@ function fail(title, note) {
     return;
   }
 
-  /* The still cards carry the book's own tables, rendered by the book's own
-     code so the film and the page cannot disagree. */
-  for (const s of body) {
-    if (s.kind === "ledger") s.html = ledgerTable(payload.pieces || []);
-    if (s.kind === "clock") s.html = clockTable(payload);
-  }
-
   SCENES = [
     { kind: "title", label: "", lines: [], marks: [],
       eyebrow: payload.film ? "An example book" : "A book from Scarce Swallowtail",
-      heading: book.title || payload.title || "The project",
+      heading: bookTitle(book, payload),
       body: book.cover_line || "", dur: 6500 },
     ...body,
     { kind: "close", label: "", lines: [], marks: [],
@@ -430,6 +511,8 @@ function fail(title, note) {
   $("film-which").textContent = payload.film ? "The little film, for the example" : "The little film";
   if (reduce) $("foot").textContent =
     "Reduced motion is on, so nothing drifts and nothing plays by itself. Use Next and Back, or the arrow keys.";
+
+  if (reduce) $("take").hidden = true;
 
   render();
   show(0);

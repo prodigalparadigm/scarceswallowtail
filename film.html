@@ -46,13 +46,16 @@
     </div>
   </div>
 
+  <div class="line" id="line"><input type="range" id="scrub" min="0" step="50" value="0" aria-label="Place in the film"></div>
   <nav class="film__bar" aria-label="The film">
     <button class="btn btn--small" type="button" id="play">Play</button>
-    <button class="btn btn--small btn--quiet" type="button" id="record">Record it</button>
+    <button class="btn btn--small btn--quiet" type="button" id="record">How to record this</button>
     <button class="btn btn--small btn--quiet" type="button" id="back">Back</button>
     <button class="btn btn--small btn--quiet" type="button" id="next">Next</button>
     <button class="btn btn--small btn--quiet" type="button" id="one">Play this scene</button>
+    <select id="shot" aria-label="Scene"></select>
     <span class="film__count" id="count"></span>
+    <button class="btn btn--small btn--quiet" type="button" id="take">Film only</button>
     <a class="btn btn--small btn--quiet" id="to-book" href="book.html">Back to the book</a>
   </nav>
   <div class="film__dots" id="dots" role="group" aria-label="Scenes"></div>
@@ -62,7 +65,7 @@
        recording starts so nothing of it is in the file. -->
   <div class="rec" id="rec" hidden>
     <div class="rec__card" role="dialog" aria-modal="true" aria-labelledby="rec-title">
-      <p class="rec__title" id="rec-title">Record it</p>
+      <p class="rec__title" id="rec-title">How to record this</p>
       <p class="rec__help" id="rec-help"></p>
       <p class="rec__big" id="rec-big" aria-live="assertive"></p>
       <div class="rec__acts" id="rec-acts">
@@ -73,7 +76,8 @@
   </div>
 
   <p class="film__foot" id="foot">
-    Space plays and pauses. The arrow keys step through.
+    Space plays and pauses. The arrow keys step through. Film only hides
+    everything but the film, and any key, or a tap, brings the rest back.
   </p>
 
   <!-- Musopen's courtesy credit. It sits in its own element and NOT inside

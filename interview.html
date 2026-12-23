@@ -64,6 +64,7 @@
           <textarea class="iv__input" id="t-input" autocomplete="off" spellcheck="true"></textarea>
           <div class="iv__foot">
             <button class="btn" type="submit" id="t-send">Send</button>
+            <button class="btn btn--small" type="button" id="t-retry" hidden>Try again</button>
             <button class="btn btn--small btn--quiet" type="button" id="t-skip">Skip this one</button>
             <span class="iv__count" id="t-count"></span>
           </div>
@@ -79,6 +80,22 @@
             <textarea id="t-passage"></textarea>
           </div>
           <div class="iv__flag" id="t-flag" hidden></div>
+          <!-- words in a draft that the team never used -->
+          <div class="iv__added" id="t-added" hidden>
+            <h3>Words the tool added</h3>
+            <p>You did not say the marked words. Keep or cut each sentence, or change it in the box above.</p>
+            <ul id="t-added-list"></ul>
+          </div>
+          <!-- a follow-up, with a box of its own -->
+          <div class="iv__passage iv__more" id="t-more" hidden>
+            <h3>One more</h3>
+            <label class="iv__more-q" for="t-more-in" id="t-more-q"></label>
+            <textarea id="t-more-in" rows="2"></textarea>
+            <div class="iv__foot">
+              <button class="btn btn--small" type="button" id="t-more-send">Add this</button>
+              <button class="btn btn--small btn--quiet" type="button" id="t-more-skip">Skip</button>
+            </div>
+          </div>
           <div class="iv__foot">
             <button class="btn" type="button" id="t-next">That's right, next question</button>
             <button class="btn btn--small btn--quiet" type="button" id="t-redo">Let me answer again</button>
@@ -98,7 +115,15 @@
         <div class="iv__foot">
           <button class="btn" type="button" id="bind">Bind the book</button>
           <button class="btn btn--small btn--quiet" type="button" id="back-edit">Go back and edit a chapter</button>
+          <button class="btn btn--small btn--quiet" type="button" id="fresh-done">Start a new project</button>
         </div>
+        <!-- before binding: lines a donor should perhaps not read -->
+        <section class="review" id="review" hidden aria-labelledby="review-n">
+          <h2 id="review-n"></h2>
+          <p>A donor will read these in your book. Change the wording, keep them, or move them to your team's scaffold.</p>
+          <ul id="review-list"></ul>
+          <button class="btn" type="button" id="bind-anyway">Bind it as it stands</button>
+        </section>
         <p class="iv__status" id="done-status" role="status" aria-live="polite"></p>
       </div>
     </section>
@@ -109,15 +134,30 @@
       <p id="side-sub">Nothing filed yet.</p>
       <ol class="toc" id="toc"></ol>
       <div class="iv__tools">
+        <button class="btn btn--small btn--quiet" type="button" id="fresh">Start a new project</button>
         <button class="btn btn--small btn--quiet" type="button" id="export">Export to a file</button>
         <button class="btn btn--small btn--quiet" type="button" id="import">Bring a file back</button>
         <button class="btn btn--small btn--quiet" type="button" id="wipe">Erase everything</button>
         <input type="file" id="file" accept="application/json" hidden>
       </div>
+      <p class="iv__gate" id="tools-status" role="status" aria-live="polite"></p>
       <p class="iv__gate" id="gate-note"></p>
     </aside>
   </div>
 </main>
+
+<dialog class="ask" id="ask" aria-labelledby="ask-title">
+  <form method="dialog">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <p class="iv__status" id="ask-status" role="status"></p>
+    <div class="iv__foot">
+      <button class="btn btn--small btn--quiet" value="no" id="ask-no">Cancel</button>
+      <button class="btn btn--small btn--quiet" type="button" id="ask-export">Export to a file</button>
+      <button class="btn btn--small" value="yes" id="ask-yes">Yes</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="config.js"></script>
 <script src="testbuild.js"></script>

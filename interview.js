@@ -12,8 +12,10 @@
 
 import { CHAPTERS, TOC_CHAPTERS, WELCOME, STORY_CHAPTERS, byId, mergedPassage,
          DOSSIER_DECLINE, dossierAsk, ROLES_ONLY, LIST_REPLY,
-         personNames, looksLikeNameList, payloadFrom } from "./spine.js";
-import { BOUND_KEY } from "./load.js";
+         personNames, looksLikeNameList, payloadFrom, pieceKey, isPriced,
+         boxAnswers, addedWords, readsLikeANote } from "./spine.js";
+import { BOUND_KEY, TICKS_KEY, assemble } from "./load.js";
+import { splitSentences } from "./bookpages.js";
 
 const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
 const OFFLINE = !API;
@@ -32,10 +34,13 @@ const blank = () => ({
   started: new Date().toISOString(),
   fork: null,
   answers: {},     // chapterId -> { answer, passage }
-  pieces: [],      // { name, size, where, mode, amount, tax, sustains }
+  pieces: [],      // { id, name, size, where, mode, amount, tax, sustains }
   pieceIdx: 0,
   fields: {},      // chapterId -> { ... } for chapters that carry a sub-form
   cursor: null,    // chapterId we are on, null = welcome
+  drafts: {},      // answer key -> { text, failed } typed but not filed
+  reviewed: {},    // lines kept as they are at the review before binding
+  toScaffold: [],  // { from, text } moved there from the book
 });
 
 let S = load() || blank();
@@ -45,19 +50,29 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const o = JSON.parse(raw);
-    if (!o || o.v !== 1) return null;
-    /* Chapter 3 was "family" until addendum 1 renamed it "the people", since
-       a project can have several protagonists and none of them need be a
-       family. Migrate rather than bump the storage version: an interview in
-       progress is the one thing in here that cannot be regenerated. */
-    if (o.answers?.family && !o.answers.people) {
-      o.answers.people = o.answers.family;
-      delete o.answers.family;
-    }
-    if (o.cursor === "family") o.cursor = "people";
-    if (!o.fields) o.fields = {};
-    return o;
+    return o && o.v === 1 ? migrate(o) : null;
   } catch { return null; }
+}
+/* An interview from an earlier version, or from a file, brought up to date. */
+function migrate(o) {
+  /* Chapter 3 was "family" until addendum 1 renamed it "the people", since
+     a project can have several protagonists and none of them need be a
+     family. Migrate rather than bump the storage version: an interview in
+     progress is the one thing in here that cannot be regenerated. */
+  if (o.answers?.family && !o.answers.people) {
+    o.answers.people = o.answers.family;
+    delete o.answers.family;
+  }
+  if (o.cursor === "family") o.cursor = "people";
+  o = { ...blank(), ...o };
+  /* Piece answers used to be filed by place in the list. The place becomes
+     the id, and answers whose piece is gone are dropped with it. */
+  o.pieces.forEach((p, k) => { p.id ??= String(k); });
+  const live = new Set(o.pieces.map((p, k) => pieceKey(p, k)));
+  for (const box of [o.answers, o.drafts]) {
+    for (const k of Object.keys(box)) if (k.startsWith("piece:") && !live.has(k)) delete box[k];
+  }
+  return o;
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* nothing to do */ }
@@ -100,7 +115,7 @@ function fieldStore(step) {
 }
 
 function answerKey(step) {
-  return step.id === "piece" ? `piece:${step.pieceIdx}` : step.id;
+  return step.id === "piece" ? pieceKey(S.pieces[step.pieceIdx], step.pieceIdx) : step.id;
 }
 
 function storyDone() {
@@ -181,7 +196,9 @@ function render() {
   const prev = S.answers[answerKey(step)];
   const input = $("t-input");
   input.placeholder = q.placeholder || "";
-  input.value = prev?.answer || "";
+  /* What they were typing when the page went away comes back first. */
+  const draft = S.drafts[answerKey(step)];
+  input.value = draft?.text ?? prev?.answer ?? "";
   $("t-count").textContent = "";
   $("t-status").textContent = "";
 
@@ -197,7 +214,53 @@ function render() {
   } else {
     $("t-reflect").hidden = true;
   }
+  renderExtras(step);
+  if (draft?.failed) sayFailed("Your last answer did not go through. It is still in the box.");
   input.focus();
+}
+
+/* The parts of a reply that need something back: words the tool added to a
+   draft, and a follow-up with a box of its own. */
+function renderExtras(step) {
+  const key = answerKey(step), a = S.answers[key];
+  const added = waiting(a);
+  $("t-added").hidden = !added.length;
+  $("t-added-list").innerHTML = added.map((x, i) => {
+    const marked = esc(x.sentence).replace(/[A-Za-z][A-Za-z'-]*/g, (w) => x.words.includes(w.toLowerCase()) ? `<mark>${w}</mark>` : w);
+    return `<li><p>${marked}</p><div class="iv__foot">
+      <button class="btn btn--small btn--quiet" type="button" data-keep="${i}">Keep it, it is true</button>
+      <button class="btn btn--small btn--quiet" type="button" data-cut="${i}">Cut it</button></div></li>`;
+  }).join("");
+  for (const b of $("t-added-list").querySelectorAll("button")) {
+    b.addEventListener("click", () => {
+      const x = added[+(b.dataset.keep ?? b.dataset.cut)];
+      a.added = a.added.filter((y) => y !== x);
+      if (b.dataset.cut !== undefined) {
+        a.passage = a.passage.replace(x.sentence, "").replace(/[ \t]{2,}/g, " ").trim();
+        $("t-passage").value = a.passage;
+      }
+      save(); renderToc(); renderExtras(step);
+    });
+  }
+
+  /* One line per answer is how these chapters are read, so a reply typed in a
+     box of its own would become a line of the list. They keep the list. */
+  const boxed = a?.followup && !LINE_CHAPTERS.includes(step.id) && step.id !== "pieces";
+  $("t-more").hidden = !boxed;
+  if (boxed) { $("t-more-q").textContent = a.followup; $("t-more-in").value = ""; }
+
+  $("t-next").disabled = !!S.drafts[key]?.failed || added.length > 0;
+  $("t-retry").hidden = !S.drafts[key]?.failed;
+  $("t-send").hidden = !!S.drafts[key]?.failed;
+}
+/* Added sentences still in the passage and not yet decided on. */
+function waiting(a) {
+  return (a?.added || []).filter((x) => (a.passage || "").includes(x.sentence));
+}
+function sayFailed(message) {
+  const st = $("t-status");
+  st.dataset.state = "error";
+  st.textContent = `${message} Press Try again, or Skip this one to leave it for later.`;
 }
 
 function renderDone() {
@@ -206,15 +269,16 @@ function renderDone() {
      can hold more than one passage: the precedent files into the inkling, the
      asks file into the money search, and a piece files one each. */
   const n = Object.values(S.answers).filter((a) => (a.passage || "").trim()).length;
+  const priced = S.pieces.filter((p) => isPriced(p.amount)).length;
   const chapters = TOC_CHAPTERS.filter((c) => c.id === "piece"
-    ? S.pieces.some((_, k) => S.answers[`piece:${k}`]?.passage?.trim())
+    ? S.pieces.some((p, k) => S.answers[pieceKey(p, k)]?.passage?.trim())
     : mergedPassage(S.answers, c.id).trim()).length;
 
   prefillTitle();
   $("done-note").textContent =
     `${n} ${n === 1 ? "passage" : "passages"} filed across ${chapters} ${chapters === 1 ? "chapter" : "chapters"}, ` +
-    `${S.pieces.length} ${S.pieces.length === 1 ? "piece" : "pieces"} priced. ` +
-    "Binding reads the whole thing once and lays it out as a flip book with a one-page scaffold behind it. " +
+    `${S.pieces.length} ${S.pieces.length === 1 ? "piece" : "pieces"}, ${priced} of them priced. ` +
+    "Binding reads the whole thing once and lays it out as a flip book with your team's scaffold behind it. " +
     (OFFLINE
       ? "The engine is not wired up, so the book will be built from your own words exactly as you wrote them."
       : "It takes under a minute.");
@@ -233,7 +297,7 @@ function renderToc() {
       ? S.pieces.map((p) => p.name).filter(Boolean).join(", ")
       : mergedPassage(S.answers, c.id);
     const filed = isPiece
-      ? S.pieces.length > 0 && S.pieces.every((_, k) => S.answers[`piece:${k}`]?.passage)
+      ? S.pieces.length > 0 && S.pieces.every((p, k) => S.answers[pieceKey(p, k)]?.passage)
       : !!text.trim();
     let state = filed ? "done" : "todo";
     if (cur && cur.id === c.id) state = "now";
@@ -267,7 +331,7 @@ function flag(notice, fallback) {
   const el = $("t-flag");
   const msgs = {
     real_person_generalised: "<strong>Made into a composite.</strong> What you wrote described someone real closely enough to identify them, so it has been generalised. Every page they appear on carries a composite mark.",
-    composite_drafted: "<strong>A draft, not a decision.</strong> You answered in patterns, which is how people who have seen a lot of this answer. So here is one person made out of what you said, containing nothing you did not say. Correct it until it is true - what is in the box is what goes in the book.",
+    composite_drafted: "<strong>A draft, not a decision.</strong> You answered in patterns, which is how people who have seen a lot of this answer. So here is one person made out of what you said. Any word you did not use is marked below, to keep or cut. Correct it until it is true - what is in the box is what goes in the book.",
     number_not_known: `<strong>No number invented.</strong> The book will print "to be priced from local market figures" here, and the scaffold will tell you where that figure is found for your place.`,
     asked_for_dossier: `<strong>Not this tool's job.</strong> ${DOSSIER_DECLINE}`,
     brought_a_list: "<strong>Nothing is ranked here.</strong> A list of people is not a plan, and this tool will not score one, add to one, or tell you who on it is worth your time. Start with the ones you already know something true about.",
@@ -364,6 +428,7 @@ async function sendTurn(step, answer) {
     chapter: step.id,
     question: q.question,
     answer,
+    boxes: boxAnswers(step.id, fieldStore(step), answer),
     soFar,
     fork: S.fork,
   });
@@ -388,8 +453,57 @@ for (const b of $("t-fork").querySelectorAll("button")) {
   });
 }
 
-$("t-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+$("t-form").addEventListener("submit", (e) => { e.preventDefault(); takeAnswer(); });
+$("t-retry").addEventListener("click", () => takeAnswer());
+
+/* Typed but not sent. Kept as they type, so a reload or a closed tab costs
+   nothing. A refused answer stays marked as refused until it goes through or
+   they put the filed one back. */
+$("t-input").addEventListener("input", () => {
+  const step = steps()[stepIndex()];
+  if (!step) return;
+  const key = answerKey(step), text = $("t-input").value;
+  /* A name typed into the money chapter is not kept anywhere, not even here. */
+  const named = NAMED_CHAPTERS.includes(step.id) && personNames(text).length;
+  if (named || text === (S.answers[key]?.answer || "")) delete S.drafts[key];
+  else S.drafts[key] = { text, failed: !!S.drafts[key]?.failed };
+  save();
+  if ($("t-next").disabled) renderExtras(step);
+});
+
+$("t-more-send").addEventListener("click", () => {
+  const step = steps()[stepIndex()], more = $("t-more-in").value.trim();
+  if (!step || !more) { $("t-more-in").focus(); return; }
+  $("t-input").value = `${(S.answers[answerKey(step)]?.answer || "").trim()}\n\n${more}`;
+  takeAnswer();
+});
+$("t-more-skip").addEventListener("click", () => {
+  const step = steps()[stepIndex()];
+  if (!step) return;
+  const a = S.answers[answerKey(step)];
+  if (a) a.followup = "";
+  save(); renderExtras(step); $("t-next").focus();
+});
+
+/* Chapter 6 again: taking a piece out of the list takes its answers with it,
+   so it is said by name before it happens. */
+function newPieces(answer) {
+  const names = answer.split(/\r?\n|;/).map((t) => t.replace(/^[\s\-\u2022*\d.)]+/, "").trim()).filter(Boolean).slice(0, 20);
+  const plain = (t) => t.toLowerCase().replace(/^(the|a|an)\s+/, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const left = [...S.pieces];
+  return {
+    list: names.map((name) => {
+      const k = left.findIndex((p) => plain(p.name) === plain(name));
+      return k < 0 ? { id: Math.random().toString(36).slice(2, 10), name } : { ...left.splice(k, 1)[0], name };
+    }),
+    gone: left.filter((p) => S.answers[pieceKey(p)]?.passage?.trim()
+      || ["size", "where", "mode", "amount", "tax", "sustains"].some((f) => (p[f] || "").trim())),
+  };
+}
+
+let busy = false;
+async function takeAnswer() {
+  if (busy) return;
   const all = steps();
   const step = all[stepIndex()];
   if (!step) return;
@@ -408,7 +522,16 @@ $("t-form").addEventListener("submit", async (e) => {
     return;
   }
 
-  $("t-send").disabled = true;
+  if (step.id === "pieces") {
+    const { gone } = newPieces(answer);
+    if (gone.length && !(await ask("Take these pieces out?",
+      `They are not in your new list, and what you answered about them goes too: ${gone.map((p) => p.name).join(", ")}.`,
+      "Take them out", "Keep my old list"))) return;
+  }
+
+  busy = true;
+  const key = answerKey(step);
+  $("t-send").disabled = $("t-retry").disabled = $("t-more-send").disabled = true;
   status.dataset.state = "";
   status.textContent = OFFLINE ? "Filing..." : "Listening...";
 
@@ -418,9 +541,11 @@ $("t-form").addEventListener("submit", async (e) => {
     /* Chapter 6 turns the list into the pieces loop. Done here rather than in
        the engine because it is bookkeeping, not judgement. */
     if (step.id === "pieces") {
-      const names = answer.split(/\r?\n|;/).map((s) => s.replace(/^[\s\-•*\d.)]+/, "").trim()).filter(Boolean);
-      const existing = new Map(S.pieces.map((p) => [p.name, p]));
-      S.pieces = names.slice(0, 20).map((n) => existing.get(n) || { name: n });
+      S.pieces = newPieces(answer).list;
+      const live = new Set(S.pieces.map((p) => pieceKey(p)));
+      for (const box of [S.answers, S.drafts]) {
+        for (const k of Object.keys(box)) if (k.startsWith("piece:") && !live.has(k)) delete box[k];
+      }
     }
 
     /* A declined turn files NOTHING. The tool just said it does not do that,
@@ -443,13 +568,18 @@ $("t-form").addEventListener("submit", async (e) => {
       : LINE_CHAPTERS.includes(step.id) ? answer
       : (turn.passage || answer);
 
+    delete S.drafts[key];
     if (!declined) {
-      S.answers[answerKey(step)] = {
+      const said = [answer, ...Object.entries(S.answers).flatMap(([k, a]) => k === key ? [] : [a.answer, a.passage]),
+        ...boxAnswers(step.id, fieldStore(step), answer).map((x) => x.value)].join("\n");
+      S.answers[key] = {
         answer,
         passage: filed,
         reflection: turn.reflection || "",
         notice: turn.notice || "none",
         drafted,
+        added: drafted ? addedWords(filed, said) : [],
+        followup: turn.followup || "",
         railFallback: !!turn.railFallback,
       };
 
@@ -483,25 +613,32 @@ $("t-form").addEventListener("submit", async (e) => {
     $("t-reflect").hidden = false;
     flag(turn.notice, turn.railFallback);
 
+    save();
+    renderExtras(step);
+    if (declined) $("t-more").hidden = true;
+
     const bits = [];
-    if (turn.followup) bits.push(drafted ? turn.followup : `One more: ${turn.followup}`);
+    if (turn.followup && $("t-more").hidden) bits.push(drafted ? turn.followup : `One more: ${turn.followup}`);
     if (S.lastSpill?.length) bits.push(`Filed under ${S.lastSpill.join(" and ")} as well.`);
     status.textContent = bits.join("  ");
     renderToc();
     if (declined) $("t-input").select(); else $("t-passage").focus();
   } catch (err) {
-    status.dataset.state = "error";
-    status.textContent = err.body?.message || "That did not go through. Your answer is still in the box - try again.";
+    S.drafts[key] = { text: answer, failed: true };
+    save();
+    renderExtras(step);
+    sayFailed(err.body?.message || "That did not go through. Your answer is still in the box.");
   } finally {
-    $("t-send").disabled = false;
+    busy = false;
+    $("t-send").disabled = $("t-retry").disabled = $("t-more-send").disabled = false;
   }
-});
+}
 
 $("t-passage").addEventListener("input", () => {
   const step = steps()[stepIndex()];
   if (!step) return;
   const a = S.answers[answerKey(step)];
-  if (a) { a.passage = $("t-passage").value; save(); renderToc(); }
+  if (a) { a.passage = $("t-passage").value; save(); renderToc(); if (a.added?.length) renderExtras(step); }
 });
 
 $("t-next").addEventListener("click", () => {
@@ -564,14 +701,77 @@ function titleFrom(text, max = 72) {
 
 function prefillTitle() {
   const el = $("bk-title");
-  if (!el || el.value.trim()) return;
+  if (!el) return;
   el.value = S.title || titleFrom(mergedPassage(S.answers, "inkling"));
 }
 
 $("bk-title")?.addEventListener("input", () => { S.title = $("bk-title").value; save(); });
 
 /* ------------------------------------------------------------- binding */
-$("bind").addEventListener("click", async () => {
+/* What the book would print that reads like a note to themselves. Looked for
+   only where the book looks: the money chapter never reaches it. */
+const REVIEWED = ["inkling", "precedent", "people", "place", "ending", "neighbors", "clock"];
+const STORY = ["people", "place", "ending"];
+function notesInBook() {
+  const out = [];
+  for (const id of REVIEWED) {
+    const a = S.answers[id];
+    const parts = String(a?.passage || "").split(/\r?\n/).flatMap((l) => id === "clock" ? [l.trim()] : splitSentences(l));
+    const mine = waiting(a).map((x) => x.sentence);
+    for (const text of parts) {
+      if (!readsLikeANote(text, STORY.includes(id)) && !mine.includes(text)) continue;
+      const c = byId(id);
+      out.push({ from: c.subtitle || c.bookTitle || c.title, text,
+        put: (t) => { a.passage = a.passage.replace(text, () => t).replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim(); } });
+    }
+  }
+  const labels = Object.fromEntries(byId("piece").fields.map((f) => [f.id, f.label]));
+  for (const p of S.pieces) {
+    for (const f of ["size", "where", "mode", "amount"]) {
+      const text = (p[f] || "").trim();
+      /* An amount that is not a price prints "to be priced" already. */
+      if (!readsLikeANote(text) || (f === "amount" && !isPriced(text))) continue;
+      out.push({ from: `${p.name} - ${labels[f]}`, text, put: (t) => { p[f] = t; } });
+    }
+  }
+  return out.filter((x) => !S.reviewed[`${x.from}|${x.text}`]);
+}
+
+function renderReview() {
+  const items = notesInBook();
+  $("review").hidden = !items.length;
+  $("review-n").textContent = `${items.length} ${items.length === 1 ? "line reads" : "lines read"} like a note to yourselves`;
+  $("review-list").innerHTML = items.map((x, i) => `<li>
+    <p class="review__from">${esc(x.from)}</p>
+    <textarea id="rv-${i}" rows="1" aria-label="${esc(x.from)}">${esc(x.text)}</textarea>
+    <div class="iv__foot">
+      <button class="btn btn--small btn--quiet" type="button" data-do="keep" data-i="${i}">Keep it in the book</button>
+      <button class="btn btn--small btn--quiet" type="button" data-do="move" data-i="${i}">Move it to the scaffold</button>
+    </div></li>`).join("");
+  for (const t of $("review-list").querySelectorAll("textarea")) {
+    t.addEventListener("input", () => {
+      t.closest("li").querySelector('[data-do="keep"]').textContent = "Save this wording";
+    });
+  }
+  for (const b of $("review-list").querySelectorAll("button")) {
+    b.addEventListener("click", () => {
+      const x = items[+b.dataset.i], now = $(`rv-${b.dataset.i}`).value.trim();
+      if (b.dataset.do === "move") { S.toScaffold.push({ from: x.from, text: now || x.text }); x.put(""); }
+      else { if (now !== x.text) x.put(now); S.reviewed[`${x.from}|${now}`] = true; }
+      save(); renderReview(); renderToc();
+      if ($("review").hidden) { $("done-status").textContent = "That is all of them. The book is ready to bind."; $("bind").focus(); }
+    });
+  }
+  return items.length;
+}
+
+$("bind").addEventListener("click", () => {
+  if (renderReview()) { $("done-status").textContent = ""; $("review").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  bindNow();
+});
+$("bind-anyway").addEventListener("click", () => bindNow());
+
+async function bindNow() {
   const status = $("done-status");
   const passages = TOC_CHAPTERS
     .filter((c) => c.id !== "piece" && mergedPassage(S.answers, c.id).trim())
@@ -593,28 +793,30 @@ $("bind").addEventListener("click", async () => {
     return;
   }
 
-  $("bind").disabled = true;
+  $("bind").disabled = $("bind-anyway").disabled = true;
   status.dataset.state = "";
   status.textContent = "Reading the whole thing...";
   try {
-    const { id } = await post("assemble", payload);
+    const { id } = await assemble(payload);
     location.href = `book.html?id=${encodeURIComponent(id)}`;
   } catch (err) {
     status.dataset.state = "error";
     status.textContent = err.body?.message || "The binding did not start. Try again shortly.";
-    $("bind").disabled = false;
+    $("bind").disabled = $("bind-anyway").disabled = false;
   }
-});
+}
 
 /* ------------------------------------------------- export, import, erase */
-$("export").addEventListener("click", () => {
+function exportFile() {
   const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `scarce-swallowtail-interview-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-});
+  for (const id of ["tools-status", "ask-status"]) $(id).textContent = `Saved to your downloads as ${a.download}`;
+}
+$("export").addEventListener("click", exportFile);
 
 $("import").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", async (e) => {
@@ -623,7 +825,7 @@ $("file").addEventListener("change", async (e) => {
   try {
     const o = JSON.parse(await f.text());
     if (!o || o.v !== 1 || typeof o.answers !== "object") throw new Error("shape");
-    S = { ...blank(), ...o };
+    S = migrate(o);
     save(); render();
   } catch {
     alert("That file is not a Scarce Swallowtail interview.");
@@ -640,11 +842,42 @@ $("wipe").addEventListener("click", () => {
     `${S.pieces.length ? ` and ${S.pieces.length} pieces` : ""}. It cannot be undone, and there is no copy anywhere else. ` +
     `Export to a file first if you might want it back.`
   )) return;
-  try { localStorage.removeItem(KEY); } catch {}
-  /* Erase everything means the bound book too. */
-  try { localStorage.removeItem(BOUND_KEY); sessionStorage.removeItem("swallowtail.book.payload"); } catch {}
+  clearAll();
+  render();
+});
+
+/* Everything this browser holds about a project: the answers, and the bound
+   book and ticked scaffold made from them. */
+function clearAll() {
+  try { localStorage.removeItem(KEY); localStorage.removeItem(BOUND_KEY); localStorage.removeItem(TICKS_KEY); } catch {}
+  try { sessionStorage.removeItem("swallowtail.book.payload"); } catch {}
   S = blank();
+  for (const id of ["bk-title", "t-input", "t-more-in"]) $(id).value = "";
+  for (const id of ["tools-status", "done-status", "t-status"]) $(id).textContent = "";
+  $("review").hidden = true;
+  save();
+}
+
+/* A question with two answers, in the page's own hand. */
+function ask(title, text, yes, no, withExport) {
+  const d = $("ask");
+  $("ask-title").textContent = title; $("ask-text").textContent = text;
+  $("ask-yes").textContent = yes; $("ask-no").textContent = no;
+  $("ask-export").hidden = !withExport; $("ask-status").textContent = "";
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((r) => d.addEventListener("close", () => r(d.returnValue === "yes"), { once: true }));
+}
+$("ask-export").addEventListener("click", exportFile);
+
+for (const id of ["fresh", "fresh-done"]) $(id).addEventListener("click", async () => {
+  if (!(await ask("Start a new project?",
+    "This clears the project in this browser: every answer, the pieces, the title and the bound book. Export it to a file first if you might want it back.",
+    "Clear it and start", "Cancel", true))) return;
+  clearAll();
+  S.cursor = CHAPTERS[0].id;
   save(); render();
+  window.scrollTo({ top: 0 });
 });
 
 /* ------------------------------------------------------------- start up */

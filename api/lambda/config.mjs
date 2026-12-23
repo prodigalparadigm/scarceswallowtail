@@ -43,15 +43,17 @@ export const CONFIG = {
 
   /* --- per-visitor turn cap ---
      A full interview is about 20 turns including follow-ups and the pieces
-     loop. 60 an hour lets someone redo chapters and change their mind without
-     letting a script sit on the endpoint. */
-  perIpPerHour: 60,
-  perIpBurst: 12,
+     loop. The burst was 12, which is one turn a minute once it is spent, and on
+     22 December someone answering every twenty-five seconds hit it halfway
+     through one interview. 40 covers a whole interview without a wait. At about
+     a twentieth of a cent a turn, 120 an hour is roughly six cents. */
+  perIpPerHour: 120,
+  perIpBurst: 40,
 
   /* Assembling is the expensive call, so it gets its own, much tighter bucket
      on top of the turn bucket. */
   assemblePerIpPerHour: 6,
-  assemblePerIpBurst: 3,
+  assemblePerIpBurst: 5,     // a failed binding is tried again by the page, once
 
   /* Polling costs no model tokens. */
   pollPerIpPerHour: 600,

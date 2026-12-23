@@ -338,6 +338,8 @@ export function payloadFrom(S, titleOverride) {
     clockYear: fields.clock?.year || "",
     clockPrecedent: fields.clock?.precedentTook || "",
     neighbors: answers.neighbors?.passage || "",
+    /* Lines the team moved out of the book at the review step. Scaffold only. */
+    teamNotes: S.toScaffold || [],
     money: answers.money?.passage || "",
     asks: answers.asks?.passage || "",
     passages,
@@ -345,11 +347,12 @@ export function payloadFrom(S, titleOverride) {
       name: p.name,
       mode: p.mode || "",
       amount: p.amount || "",
+      known: isPriced(p.amount),
       where: p.where || "",
       tax: p.tax || "",
       size: p.size || "",
       sustains: p.sustains || "",
-      note: answers[`piece:${k}`]?.passage || "",
+      note: answers[pieceKey(p, k)]?.passage || "",
     })),
   };
 }
@@ -558,5 +561,103 @@ export const WHERE_TO_LOOK = {
   land: "commercial land listings for that place",
   construction: "regional building cost per square foot",
   staffing: "local wage data for those roles",
+  equipment: "a supplier's or hardware store's price list",
+  insurance: "a quote from a local insurance broker",
+  shed: "kit prices, or a local builder's price for one that size",
+  vehicle: "dealer listings for that place",
+  print: "a local print shop's or office supplier's price list",
+  permit: "the town's published fee schedule",
+  software: "the provider's published price",
   other: "published market figures for that place",
 };
+
+/* ---------- fix list, 22 Dec 2026 ----------
+ * A piece's answer is filed under the piece, not under its place in the list.
+ * Filed by place, a rewritten list handed a new piece whatever the old first
+ * piece had said. A saved interview from before then has no ids, and its
+ * place in the list is its id. */
+export const pieceKey = (p, k) => `piece:${p?.id ?? k}`;
+
+/* Is this an amount the book can print? Rough words count, as the team gave
+ * them: "a few hundred dollars" is an answer. "No figure yet" is not, and
+ * neither is a digit that counts something other than money. */
+const MONEY = [
+  /[$\u00a3\u20ac]\s?\d/,
+  /\d[\d,.]*\s*(k|m|mm|bn|hundred|thousand|grand|million|billion|dollars?|bucks|pounds|euros|usd|cents)\b/i,
+  /\b(a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|few|couple|several|half|some|many|dozen)\b[^.?!]{0,20}\b(hundred|thousand|grand|million|billion|dollars?|bucks|pounds)\b/i,
+  /\b(hundreds|thousands|millions)\b/i,
+  /^\s*(free|donated|no cost)\b/i,
+];
+const NO_NUMBER = /\b(no (number|figure|price|idea|clue)|(don'?t|do not|didn'?t|not) (know|sure)|unknown|tbd|n\/a|to be (priced|determined|decided))\b/i;
+const NOT_MONEY = /\d[\d,.]*\s*(-|to)?\s*(hours?|hrs?|days?|weeks?|months?|years?|yrs?|people|volunteers?|members?|staff|families|kids|children|acres?|sq|square|feet|ft|percent|%)/i;
+export function isPriced(amount) {
+  const t = String(amount || "").trim().replace(/\u2019/g, "'");
+  if (!t) return false;
+  if (MONEY.some((r) => r.test(t))) return true;
+  if (!/\d/.test(t) || NO_NUMBER.test(t) || NOT_MONEY.test(t)) return false;
+  return !/^\D*\b(in|by|until|before|after)\s+(19|20)\d\d\D*$/i.test(t);
+}
+
+/* "Don't know, haven't asked" is not an answer to print in a sentence. */
+export function isNonAnswer(text) {
+  const t = String(text || "").trim().replace(/\u2019/g, "'");
+  return !t || /^(n\/?a|none|no|nope|unknown|tbd|not (sure|known|yet)|no (idea|clue)|(i |we )?(don'?t|do not|haven'?t|have not)\b[^.]*|\?+|-+)[\s.!?]*$/i.test(t);
+}
+
+/* The clock, read once and in one place: by the book's table, by the film and
+ * by the engine. The first line is the year before the doors open unless it
+ * names its own. Every line is a goal for the end of its year. */
+export function clockRows(yearText, text) {
+  const year = parseInt(String(yearText || "").match(/\d{4}/)?.[0] || "", 10);
+  if (!year) return [];
+  const rows = [{ year, text: "The doors open.", open: true }];
+  let last = year;
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = line.match(/^(\d{4})\s*[-:.\u2013]?\s*(.*)$/);
+    last = m ? parseInt(m[1], 10) : last - 1;
+    rows.push({ year: last, text: m ? m[2].trim() : line });
+  }
+  return rows;
+}
+
+/* What the small boxes under a question hold, in words, for the engine. It was
+ * never sent them, so it told a team that had typed 2028 that it gave no year. */
+export function boxAnswers(chapterId, store, answer) {
+  const out = (byId(chapterId)?.fields || [])
+    .filter((f) => String(store?.[f.id] || "").trim())
+    .map((f) => ({ label: f.label, value: String(store[f.id]).trim() }));
+  if (chapterId === "clock") {
+    for (const r of clockRows(store?.year, answer)) {
+      out.push({ label: r.open ? `In ${r.year}` : `Goal for the end of ${r.year}`, value: r.text });
+    }
+  }
+  return out;
+}
+
+/* The words in a draft composite that the team never used, sentence by
+ * sentence, so they can be shown and kept or cut. unsaidContent() decides
+ * whether a draft is fit to show at all and lets a few rephrasings through;
+ * this lets nothing through unmarked. "Around the corner" is one word. */
+export function addedWords(draft, said) {
+  const seen = new Set();
+  for (const m of String(said).toLowerCase().matchAll(/[a-z][a-z'-]*/g)) { seen.add(m[0]); seen.add(stem(m[0])); }
+  const out = [];
+  for (const s of String(draft || "").split(/(?<=[.!?])\s+|\n+/)) {
+    const words = [...new Set((s.toLowerCase().match(/[a-z][a-z'-]*/g) || [])
+      .filter((w) => w.length > 2 && !FUNCTION_WORDS.has(w) && !seen.has(w) && !seen.has(stem(w))))];
+    if (words.length) out.push({ sentence: s.trim(), words });
+  }
+  return out;
+}
+
+/* Lines that read like a team talking to itself. Shown before binding, never
+ * removed: the team keeps, edits or moves each one. In the story chapters only
+ * the team's own voice counts, because "they don't know where to go" is story. */
+const NOTE_ALWAYS = /\bn\/a\b|\btbd\b|\bto-?do\b|\b(we|i) (guess|guessed|think)\b|\bmaybe\?|\b(we'?re|we are|i'?m|i am) (behind|not sure|unsure)\b|\b(we|i) (still )?(should|need to|have to|must|ought to)( go| still| probably)? (talk|ask|find|figure|check|call|decide|look)\b|\b(we|i) (don'?t|do not|didn'?t|haven'?t|have not) (know|asked|checked|decided|found|figured)\b|\bwe (might|may|could) compete\b/i;
+const NOTE_BARE = /^(not sure|unsure|don'?t know|no idea|maybe|haven'?t|no number|probably)\b|[-,(] ?(not sure|don'?t know|no idea|maybe|haven'?t)\b|\bmaybe\b|\?\s*$/i;
+export function readsLikeANote(text, story) {
+  const t = String(text || "").trim().replace(/\u2019/g, "'");
+  return !!t && (NOTE_ALWAYS.test(t) || (!story && NOTE_BARE.test(t)));
+}

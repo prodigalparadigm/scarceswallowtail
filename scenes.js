@@ -19,7 +19,7 @@
  * writes one.
  */
 
-import { splitSentences } from "./bookpages.js";
+import { splitSentences, ledgerCards, clockCards } from "./bookpages.js";
 
 /* The house engravings, one per chapter, chosen by chapter and never at
    random. A book with no drawn plates still plays and still looks
@@ -214,17 +214,30 @@ export function scenesFrom(pages, payload) {
       lines = lines.filter((l) => isVerbatim(l, passage)).filter(longEnough);
     }
 
+    /* A whole table does not fit in a picture frame: its headings broke
+       mid-word and its last rows were cut off. The film shows the same rows a
+       few words at a time, and each card is a scene. */
+    if (still) {
+      const cards = page.kind === "ledger" ? ledgerCards(payload.pieces) : clockCards(payload);
+      for (const html of cards.length ? cards : [""]) {
+        const n = html.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length;
+        scenes.push({ label: page.title || LABEL[page.kind] || "", kind: page.kind, lines: [],
+          marks: page.marks || [], still, move: null, html,
+          dur: html ? Math.max(4500, Math.min(STILL_MS, 2500 + 350 * n)) : undefined });
+      }
+      continue;
+    }
+
     scenes.push({
       label: page.title || LABEL[page.kind] || "",
       kind: page.kind,
       full: HOUSE_PLATES[page.kind] || HOUSE_PLATES.cover,
       lines,
       marks: page.marks || [],
-      /* ITEM 6: the ledger and the clock are still cards, readable, with no
-         drift. Their content is a table, and a table that drifts cannot be
-         read. */
+      /* ITEM 6: the ledger and the clock are still cards, above, because words
+         that drift cannot be read. Everything else moves. */
       still,
-      move: still ? null : drift(scenes.length),
+      move: drift(scenes.length),
     });
   }
 

@@ -25,6 +25,7 @@
  */
 
 import { z } from "zod";
+import { clockRows } from "./spine.mjs";
 
 /* ---------------------------------------------------------------- the rules
    Rules 1 to 9 of the brief, in the words the tool has to work from. The ones
@@ -125,7 +126,10 @@ person, write "draft_composite": four to six sentences making one person out
 of the pattern they described, in their own words, in the present tense. Then
 set "followup" to a plain question of the form "What have I got wrong?"
 
-The draft may contain NOTHING THEY DID NOT SAY. No invented number. No place
+The draft may contain NOTHING THEY DID NOT SAY. No invented number. Nothing
+about how far apart people live, whether they have met, what they feel or what
+time it is, unless they said it. "Around the corner" and "they have never
+spoken" are inventions, however small they look. No place
 name they did not name. No diagnosis, no condition, no age, no job, no family
 structure they did not name. If you need a detail to make a sentence work and
 they did not give it, leave the sentence out. A thin draft they can correct is
@@ -140,6 +144,13 @@ will often describe the place while they are at it. When part of their answer
 plainly belongs to a chapter that is still ahead, put it in "also_file" under
 that chapter, and say so in ONE short clause at the end of the reflection, for
 example "I have put the part about the garden under The place as well."
+
+THE CLOCK IS A LIST OF GOALS. Every line in the clock chapter is something the
+team means to have done by the end of its year. None of it has happened, unless
+the line itself says so. "The hall is leased" against next year is a
+goal for next year, not news. Reflect it as a plan. The years are worked out for
+you and given to you; never count them yourself, and never ask for a year you
+have been given.
 
 THE MONEY CHAPTER KEEPS ROLES, NOT NAMES.
 What goes in the book is a ROLE and what is being asked of it: "a local
@@ -198,9 +209,8 @@ export const InterviewTurn = z.object({
         passage: z.string().describe("Their own words, for that chapter."),
       })
     )
-    .max(2)
     .describe(
-      "Parts of this answer that plainly belong to a chapter still ahead. Empty array in the normal case."
+      "At most two. Parts of this answer that plainly belong to a chapter still ahead. Empty array in the normal case."
     ),
   notice: z
     .enum([
@@ -218,7 +228,7 @@ export const InterviewTurn = z.object({
 
 /* The user side of an interview turn. The chapter and the question come from
    the spine, so the model is never the one deciding what was asked. */
-export function interviewPrompt({ chapter, question, answer, soFar, fork, composite, ahead }) {
+export function interviewPrompt({ chapter, question, answer, soFar, fork, composite, ahead, boxes }) {
   const context = soFar?.length
     ? `\nWHAT THE TEAM HAS ALREADY TOLD YOU, chapter by chapter. Use it for continuity. Do not repeat it back and do not treat it as this turn's answer:\n\n${soFar
         .map((s) => `[${s.title}]\n${s.text}`)
@@ -235,6 +245,13 @@ export function interviewPrompt({ chapter, question, answer, soFar, fork, compos
       }\n`
     : "";
 
+  /* The small boxes under the question. Until December 2026 these were never
+     sent, and the model told a team that had typed 2028 it gave no year. */
+  const boxLines = boxes?.length
+    ? `\n\nWHAT THEY PUT IN THE SMALL BOXES UNDER THE QUESTION. They have answered these, so never ask for them again:\n${boxes
+        .map((b) => `- ${b.label}: ${b.value}`).join("\n")}`
+    : "";
+
   const compositeLine = composite
     ? "\nTHIS IS A PROTAGONIST CHAPTER. If they answered in patterns rather than " +
       "about one person, draft the composite and ask what you got wrong.\n"
@@ -249,7 +266,7 @@ THE QUESTION PUT TO THEM, word for word:
 ${question}
 
 THEIR ANSWER, word for word:
-${answer}
+${answer}${boxLines}
 
 Reflect, file the passage, and ask at most one follow-up.`;
 }
@@ -331,11 +348,14 @@ const Page = z.object({
   title: z.string().describe("A short page title, four words or fewer."),
   captions: z
     .array(z.string())
-    .min(1)
-    .max(2)
     .describe("One or two captions. Each is one or two sentences. Never more."),
 });
 
+/* THE COUNTS ARE ASKED FOR, NOT ENFORCED. They used to be limits in the schema.
+   The API cannot enforce those, so the SDK checked them after the book was
+   written, and one caption too many threw the whole book away as unreadable
+   (22 Dec 2026, "The binding did not finish"). Now shapeBook() lays out what
+   came back, and only a book with a chapter missing is refused. */
 export const Book = z.object({
   title: z
     .string()
@@ -343,19 +363,34 @@ export const Book = z.object({
   cover_line: z
     .string()
     .describe("One line under the title on the cover. Not a tagline, not a pitch."),
-  people_pages: z.array(Page).min(1).max(3),
-  place_pages: z.array(Page).min(1).max(3),
-  ending_pages: z.array(Page).min(1).max(2),
+  people_pages: z.array(Page).describe("One to three pages."),
+  place_pages: z.array(Page).describe("One to three pages."),
+  ending_pages: z.array(Page).describe("One or two pages."),
   scaffold_items: z
     .array(z.string())
-    .min(4)
-    .max(12)
     .describe(
-      "Checklist items for the team, following their fork. Each is an action the team takes. Never a claim about a named person."
+      "Four to twelve checklist items for the team, following their fork. Each is an action the team takes. Never a claim about a named person."
     ),
 });
 
-export function assemblePrompt({ fork, passages, pieces, clock, project }) {
+/* Three captions on a page become two pages, rather than a lost book. Nothing
+   the model wrote is cut. Returns null when there is no book in it. */
+export function shapeBook(book) {
+  const out = { ...book };
+  for (const k of ["people_pages", "place_pages", "ending_pages"]) {
+    out[k] = (book?.[k] || []).flatMap((p) => {
+      const caps = (p.captions || []).filter((c) => String(c).trim());
+      return Array.from({ length: Math.ceil(caps.length / 2) }, (_, i) => ({
+        title: i ? `${p.title} (continued)` : p.title, captions: caps.slice(i * 2, i * 2 + 2),
+      }));
+    });
+    if (!out[k].length) return null;
+  }
+  return out;
+}
+
+export function assemblePrompt({ fork, passages, pieces, clock, clockYear, project }) {
+  const goals = clockRows(clockYear, clock);
   const chapters = passages
     .map((p) => `### ${p.title}\n${p.text}`)
     .join("\n\n");
@@ -373,7 +408,11 @@ export function assemblePrompt({ fork, passages, pieces, clock, project }) {
 
   return `THE PROJECT: ${project || "not separately named"}
 THE FORK: ${fork}
-THE CLOCK: ${clock || "not given"}
+THE CLOCK. Every line is a goal, not something that has happened. The years are
+already worked out; do not change them:
+${goals.length
+    ? goals.map((r) => r.open ? `- in ${r.year} the doors open` : `- by the end of ${r.year}: ${r.text}`).join("\n")
+    : clock || "not given"}
 
 THE PIECES THAT NEED FUNDING (for context only - the book's ledger page is
 built separately and you do not write it, so do not restate these amounts):

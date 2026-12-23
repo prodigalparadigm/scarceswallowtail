@@ -12,7 +12,7 @@
  * is Kathleen's to decide (brief section 13).
  */
 
-import { loadBook, NoBook } from "./load.js";
+import { loadBook, NoBook, assemble, TICKS_KEY } from "./load.js";
 import { buildBook, buildScaffold, offlineBook, pageHtml } from "./bookpages.js";
 
 const params = new URLSearchParams(location.search);
@@ -31,16 +31,37 @@ let showAll = false;
 
 function draw() {
   const deck = document.getElementById("deck");
+  document.querySelector(".bk__nav").hidden = showAll;      // nothing to turn
   if (showAll) {
     deck.innerHTML = PAGES.map((p) => `<div class="page">${pageHtml(p, PAYLOAD)}</div>`).join("");
-    document.getElementById("where").textContent = `${PAGES.length} pages`;
+    wireTicks(deck);
     return;
   }
   const p = PAGES[at];
   deck.innerHTML = `<div class="page page--turning">${pageHtml(p, PAYLOAD)}</div>`;
+  wireTicks(deck);
   document.getElementById("where").textContent = `${at + 1} of ${PAGES.length}`;
   document.getElementById("prev").disabled = at === 0;
   document.getElementById("next").disabled = at === PAGES.length - 1;
+}
+
+/* The scaffold's boxes tick, and stay ticked in this browser. Kept by the
+   words of the line, under the book's title, so binding again keeps them. */
+function wireTicks(deck) {
+  const boxes = deck.querySelectorAll("input[data-tick]");
+  if (!boxes.length) return;
+  const book = PAYLOAD.title || PAYLOAD.project || "";
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(TICKS_KEY) || "{}") || {}; } catch {}
+  const mine = new Set(all[book] || []);
+  for (const b of boxes) {
+    b.checked = mine.has(b.dataset.tick);
+    b.addEventListener("change", () => {
+      b.checked ? mine.add(b.dataset.tick) : mine.delete(b.dataset.tick);
+      all[book] = [...mine];
+      try { localStorage.setItem(TICKS_KEY, JSON.stringify(all)); } catch {}
+    });
+  }
 }
 
 function turn(d) {
@@ -53,6 +74,7 @@ document.getElementById("prev").addEventListener("click", () => turn(-1));
 document.getElementById("next").addEventListener("click", () => turn(1));
 document.getElementById("print").addEventListener("click", () => {
   showAll = true; draw();
+  document.getElementById("all").textContent = "One page at a time";
   setTimeout(() => window.print(), 120);
 });
 document.getElementById("all").addEventListener("click", (e) => {
@@ -79,9 +101,24 @@ function linkAcross() {
   if (f) f.href = "film.html" + location.search;
 }
 
-function fail(title, note) {
+function fail(title, note, payload) {
   document.getElementById("boot-title").textContent = title;
   document.getElementById("boot-note").textContent = note;
+  document.querySelector(".bk__nav").hidden = true;
+  if (!payload) return;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "btn"; b.textContent = "Try again"; b.style.alignSelf = "flex-start";
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      const { id } = await assemble(payload);
+      location.search = `?id=${encodeURIComponent(id)}`;
+    } catch (e) {
+      document.getElementById("boot-note").textContent = e.body?.message || "That did not go through. Try again in a minute.";
+      b.disabled = false;
+    }
+  });
+  document.getElementById("boot-note").after(b);
 }
 
 /* Offline: build the narrative pages straight from the team's own passages,
@@ -98,7 +135,7 @@ async function boot() {
     PAGES = build(book, payload);
     draw();
   } catch (e) {
-    if (e instanceof NoBook) fail(e.title, e.note);
+    if (e instanceof NoBook) fail(e.title, e.note, e.retry);
     else fail("The book could not be opened.", "Go back to the interview and bind it again.");
   }
 }

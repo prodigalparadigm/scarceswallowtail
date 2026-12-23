@@ -13,6 +13,13 @@
  *   type anything containing "spill"    -> an also_file into a later chapter
  *   type anything containing "promise"  -> a turn that trips the money rail
  *   type anything containing "invent"   -> a turn that invents a number
+ *   type anything containing "embroider"-> a draft composite with two added facts
+ *   type anything containing "too fast" -> the rate limit's refusal, a 429
+ *   type anything containing "tell me more" -> a turn with a follow-up question
+ *   bind a book whose title contains "falls over" -> the first binding fails
+ *
+ * GET /last answers with the last turn it was sent, so a test can see what the
+ * model would have been shown.
  *
  * The rails here are THE REAL ONES, imported from the engine, so a stub turn
  * that breaks a rule is caught by the same code that would catch the model.
@@ -28,6 +35,7 @@ import { DOSSIER_DECLINE, ROLES_ONLY, LIST_REPLY, byId, CHAPTERS } from "../../s
 
 const PORT = Number(process.env.PORT || 8789);
 const books = new Map();
+let last = null, fell = false;
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -53,6 +61,12 @@ function stubTurn({ chapter, answer }) {
     also_file: [],
     notice: "none",
   };
+
+  if (/embroider/i.test(a)) {
+    return { ...base, notice: "composite_drafted", followup: "What have I got wrong?",
+      draft_composite: "She has a ladder she uses once a year. Around the corner he needs a ladder. They have never spoken." };
+  }
+  if (/tell me more/i.test(a) && !/here is more/i.test(a)) base.followup = "What does the morning look like?";
 
   if (/pattern/i.test(a)) {
     return {
@@ -93,6 +107,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
 
+  if (url.pathname.endsWith("/last")) return send(res, 200, last || {});
   if (url.pathname.endsWith("/book") && req.method === "GET") {
     const b = books.get(url.searchParams.get("id"));
     if (!b) return send(res, 404, { error: "no_book", message: "No such book." });
@@ -105,6 +120,11 @@ const server = createServer(async (req, res) => {
   try { payload = JSON.parse(body || "{}"); } catch { return send(res, 400, { error: "bad_json" }); }
 
   if (url.pathname.endsWith("/turn")) {
+    last = payload;
+    if (/too fast/i.test(payload.answer)) {
+      return send(res, 429, { error: "rate_limited",
+        message: "That is a lot of turns in a short time. Take a breath and try again in a minute - nothing you have written is lost." });
+    }
     /* Addendum 2 item 7, same as the engine: one reply, no model. */
     if ((payload.chapter === "money" || payload.chapter === "asks") &&
         looksLikeNameList(payload.answer)) {
@@ -150,6 +170,11 @@ const server = createServer(async (req, res) => {
 
   if (url.pathname.endsWith("/assemble")) {
     const id = randomUUID();
+    if (/falls over/i.test(payload.title || "") && !fell) {
+      fell = true;
+      books.set(id, { status: "failed", reason: "bad_shape" });
+      return send(res, 202, { status: "running", id });
+    }
     const find = (i) => payload.passages?.find((p) => p.id === i)?.text || "";
     const caps = (t) => String(t).split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
     const pages = (t, n, title) =>

@@ -19,6 +19,21 @@ export const API = (window.SWALLOWTAIL_API || "").replace(/\/+$/, "");
    and getting it back does not cost another assembly. Their browser only. */
 export const BOUND_KEY = "swallowtail.book.bound.v1";
 
+/* Which boxes on the scaffold are ticked. Their browser only, like the rest. */
+export const TICKS_KEY = "swallowtail.scaffold.ticks.v1";
+
+/* Send a book to be bound. The team's own notes stay here: the engine writes
+   the donor's book and has no use for them. */
+export async function assemble(payload) {
+  const { teamNotes, ...body } = payload;
+  const r = await fetch(`${API}/assemble`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw Object.assign(new Error(j.error || String(r.status)), { body: j, status: r.status });
+  return j;
+}
+
 function keep(entry) {
   try { localStorage.setItem(BOUND_KEY, JSON.stringify(entry)); } catch {}
 }
@@ -27,7 +42,8 @@ function kept() {
 }
 
 export class NoBook extends Error {
-  constructor(title, note) { super(title); this.title = title; this.note = note; }
+  /* `retry` is a payload that can be bound again as it is. */
+  constructor(title, note, retry) { super(title); this.title = title; this.note = note; this.retry = retry; }
 }
 
 export async function loadBook(params, { offlineBook }) {
@@ -64,8 +80,9 @@ export async function loadBook(params, { offlineBook }) {
 
   /* An engine book already fetched once is read back from the browser, which
      also outlasts the engine's two hour copy. */
-  const id = params.get("id");
+  let id = params.get("id");
   const saved = kept();
+  if (id && saved?.id === id && saved.book) saved.payload.boundBy = "engine";
   if (id && saved?.id === id && saved.book) return { book: saved.book, payload: saved.payload };
   if (!payload.passages?.length && params.get("offline") && saved?.offline) payload = saved.payload;
 
@@ -83,7 +100,7 @@ export async function loadBook(params, { offlineBook }) {
 
   /* The page says a minute; the deadline here is three, after which it stops
      rather than spinning forever. */
-  const deadline = Date.now() + 180000;
+  let deadline = Date.now() + 180000, again = false;
   while (Date.now() < deadline) {
     let j;
     try {
@@ -94,15 +111,27 @@ export async function loadBook(params, { offlineBook }) {
       continue;
     }
     if (j.status === "done") {
+      payload.boundBy = "engine";      // the colophon says which of the two made it
       keep({ id, book: j.book, payload });
       return { book: j.book, payload };
     }
     if (j.status === "failed" || j.error) {
+      /* Once more by itself. The same answers usually bind the second time. */
+      if (j.status === "failed" && !again) {
+        again = true;
+        try {
+          id = (await assemble(payload)).id;
+          params.set("id", id);
+          history.replaceState(null, "", `${location.pathname}?${params}`);
+          deadline = Date.now() + 180000;
+          continue;
+        } catch { /* say so, below */ }
+      }
       throw new NoBook("The binding did not finish.",
-        j.message || "Your answers are still in the browser. Go back and try binding it again.");
+        j.message || "It was tried twice. Your answers are safe in this browser, and nothing needs typing again.", payload);
     }
     await new Promise((r) => setTimeout(r, 2500));
   }
   throw new NoBook("That is taking longer than it should.",
-    "Your answers are safe in this browser. Go back to the interview and bind it again.");
+    "Your answers are safe in this browser.", payload);
 }

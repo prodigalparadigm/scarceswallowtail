@@ -7,6 +7,13 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
+  /* The small menu closes once it has been used. */
+  var menu = document.getElementById('menu');
+  document.addEventListener('click', function (e) {
+    if (menu.open && (e.target.closest('.menu a') || !e.target.closest('.menu'))) menu.open = false;
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu.open = false; });
+
   /* ---------- Butterflies ---------- */
   var live = 0;
   function release(x, y, opts) {

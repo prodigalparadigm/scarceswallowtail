@@ -254,7 +254,9 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
   ok("the ledger is built in code, not by the model",
     /ledgerHtml/.test(bk) && !/ledger/.test(read("api/lambda/engine.mjs").match(/export const Book[\s\S]*?\}\);/)?.[0] || ""));
   ok("an unpriced piece prints the to-be-priced phrase", /TO_BE_PRICED/.test(bk));
-  ok("a piece is only priced when the team typed a digit", /hasFigure\s*=\s*\(s\)\s*=>\s*\/\\d\//.test(bk));
+  ok("the book, the interview and the engine share one test for a price",
+    /const known = isPriced\(p\.amount\)/.test(bk) && !/hasFigure/.test(bk) &&
+    /isPriced\(p\.amount\)/.test(read("interview.js")) && /known: isPriced/.test(read("spine.js")));
   ok("there is a print stylesheet", /@media print/.test(read("style.css")));
 }
 
@@ -598,7 +600,8 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
   ok("it asks how long a precedent took",
     c.fields.some((x) => x.id === "precedentTook"));
   ok("the years are counted back in code, never by the model",
-    /function clockHtml/.test(readBook()) && /last - 1/.test(readBook()));
+    /function clockHtml/.test(readBook()) && /clockRows\(payload\.clockYear/.test(readBook()) &&
+    spine.clockRows("2031", "one\ntwo").map((r) => r.year).join() === "2031,2030,2029");
   ok("the table is shown", /By the end of/.test(readBook()));
 }
 
@@ -883,7 +886,7 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
   ok("the offline binder no longer cuts a chapter at a page limit",
     !/caps\(t\)\.slice\(0, max\)/.test(bk) && /split\(\/\\n\\s\*\\n\//.test(bk));
   ok("a clock row may name its own year, so gaps are kept",
-    /\^\(\\d\{4\}\)/.test(bk));
+    spine.clockRows("2032", "2028 - land bought\nfunds raised").map((r) => r.year).join() === "2032,2028,2027");
   ok("an ask line may name more than one ask", /A line may name more than one/.test(bk));
   ok("a lone capital I is not lower-cased mid-sentence", /a lone capital/.test(bk));
 }
@@ -974,6 +977,7 @@ const panes = BEATS.filter((b) => b.id);
 
 /* =============== the film, stage 1 ==================================== */
 const scenes = await import(join(ROOT, "scenes.js"));
+const safelog = await import(join(ROOT, "api/lambda/safelog.mjs"));
 {
   /* Check 1: a book with no drawn plates still plays. */
   ok("every chapter has a house engraving to fall back on",
@@ -1182,7 +1186,7 @@ const scenes = await import(join(ROOT, "scenes.js"));
      because it had grown its own while bookpages.js already had the careful
      one; a second copy drifts by definition. */
   ok("the film and the book break sentences with the same function",
-    /import \{ splitSentences \} from "\.\/bookpages\.js"/.test(read("scenes.js")) &&
+    /import \{ splitSentences\b[^}]*\} from "\.\/bookpages\.js"/.test(read("scenes.js")) &&
     /return splitSentences\(/.test(read("scenes.js")));
 
   /* THE FLOOR: a caption shorter than three words is dropped, never shown. */
@@ -1304,8 +1308,8 @@ const scenes = await import(join(ROOT, "scenes.js"));
   const fh4 = read("film.html"), fj4 = read("film.js"), fc4 = read("film.css");
 
   /* A1: the button, and the five things a press does, in order. */
-  ok("there is a Record it button beside Play",
-    /id="record"[^>]*>Record it</.test(fh4) &&
+  ok("there is a button beside Play that says how to record this",
+    /id="record"[^>]*>How to record this</.test(fh4) &&
     fh4.indexOf('id="play"') < fh4.indexOf('id="record"'));
   ok("record mode hides everything that is not the film",
     [".film__head", ".film__bar", ".film__dots", ".film__foot", ".film__credit",
@@ -1533,6 +1537,76 @@ const scenes = await import(join(ROOT, "scenes.js"));
   ok("her quotation marks are back",
     /Access to preventive medicine should be a human right/.test(ex) &&
     /\\"Access to preventive/.test(ex));
+}
+
+/* =============== fix list, 22 December 2026 ============================= */
+{
+  const iv = read("interview.js"), ih = read("interview.html"), bk = readBook();
+  const en = read("api/lambda/engine.mjs"), ix = read("api/lambda/index.mjs");
+
+  /* 1.4: rough words are an answer, and a count of hours is not a price. */
+  for (const t of ["$900 maybe? we guessed", "a few hundred dollars", "No idea. Several thousand?",
+    "about 40k", "200", "donated", "half a million", "$20/hour"])
+    ok(`"${t}" is priced`, spine.isPriced(t));
+  for (const t of ["", "n/a", "no figure yet. 3 days a month?", "don't know", "not sure", "3 volunteers", "by 2028", "ask in 2027"])
+    ok(`"${t}" is not priced`, !spine.isPriced(t));
+
+  /* 1.2: an answer belongs to its piece. */
+  const P = spine.payloadFrom({ pieces: [{ id: "b", name: "Shed" }, { name: "Old" }],
+    answers: { "piece:b": { passage: "about the shed" }, "piece:0": { passage: "the garden" }, "piece:1": { passage: "old" } } });
+  ok("a piece never reads another piece's answer", P.pieces[0].note === "about the shed");
+  ok("a piece saved before there were ids still finds its answer", P.pieces[1].note === "old");
+
+  /* 1.5 */
+  const added = spine.addedWords("She has a ladder. Around the corner he needs a ladder.", "She has a ladder and he needs a ladder.");
+  ok("one added word is enough to mark a sentence", added.length === 1 && added[0].words.includes("corner"));
+  ok("the colophon does not claim every word is the team's", !/Every word in this book came/.test(bk));
+
+  /* 1.6 */
+  const boxes = spine.boxAnswers("clock", { year: "2028" }, "the hall is leased");
+  ok("the year box reaches the engine", boxes.some((b) => b.value === "2028") && /boxes: boxAnswers/.test(iv) && /boxLines/.test(en));
+  ok("a clock line is sent as a goal for its year", boxes.some((b) => b.label === "Goal for the end of 2027"));
+
+  /* 1.7 */
+  ok("the shape of a book is not a reason to lose it", !/z\.array\(Page\)\.min/.test(en) && /shapeBook\(/.test(ix));
+  ok("a wrong shape is not logged as too long", /return "bad_shape"/.test(ix));
+  const d = safelog.safeDetail(new Error('Failed to parse structured output: [{"code": "too_big","path": ["people_pages",0,"captions"],"message":"Mrs Alder keeps goats"}]'));
+  ok("the log names the field and the rule, and nothing they wrote",
+    d.rules === "too_big" && /captions/.test(d.fields) && !/goats|Alder/.test(JSON.stringify(d)));
+  ok("a failed binding is tried again once, and then offers a button",
+    /j\.status === "failed" && !again/.test(read("load.js")) && /"Try again"/.test(read("book.js")));
+
+  /* 1.1, 1.3, 1.8 */
+  ok("a new project can be started from the page", /id="fresh"/.test(ih) && /id="fresh-done"/.test(ih));
+  ok("a refused answer is kept and marked", /failed: true/.test(iv) && /id="t-retry"/.test(ih));
+  ok("typing is saved as it happens", /S\.drafts\[key\] = \{ text/.test(iv));
+
+  /* 2.1 */
+  for (const t of ["n/a", "not sure how this affects the lease", "$900 maybe? we guessed", "We are behind on the forms",
+    "We may compete with them, so we need to ask the manager."])
+    ok(`"${t}" is shown before binding`, spine.readsLikeANote(t));
+  ok("a story line is left alone", !spine.readsLikeANote("They don't know where to go.", true) && !spine.readsLikeANote("The doors open in spring."));
+  ok("the team's notes never reach the engine", /const \{ teamNotes, \.\.\.body \} = payload/.test(read("load.js")));
+
+  /* 2.2, 2.3, 2.4 */
+  ok("an unanswered precedent prints nothing", spine.isNonAnswer("don't know, haven't asked") && !spine.isNonAnswer("nine years"));
+  ok("sentences that were not true of every team are gone",
+    !/Tragedy is in abundance/.test(bk) && !/the team has served/.test(bk) && !/shown how the number was made/.test(bk));
+  const look = (n) => pagesmod.ledgerTable([{ name: n, amount: "" }]);
+  ok("a small project's rows say where to look", ["Tools", "Shelves", "Insurance", "A shed", "Printed flyers"].every((n) => / - /.test(look(n).replace(/<[^>]*>/g, "")) || /look|price|quote/.test(look(n))));
+  ok("a website is not priced from land listings", !/land listings/.test(look("The website")));
+  ok("no page prints an empty picture frame", !/No picture is drawn/.test(bk));
+
+  /* 2.5, 2.7 */
+  const cards = pagesmod.clockCards({ clockYear: "2028", clock: "a place\ninsurance" });
+  ok("the film's clock is one goal at a time", cards.length === 3 && /2027/.test(cards[1]));
+  ok("the film uses the book's own title", /heading: bookTitle\(book, payload\)/.test(read("film.js")));
+  ok("both films have a time bar, a scene menu and Film only",
+    ["id=\"scrub\"", "id=\"shot\"", "id=\"take\""].every((k) => read("film.html").includes(k) && read("film-mon-frere.html").includes(k)));
+  /* 2.8 */
+  ok("what they typed after the ask is kept",
+    /In your words/.test(bk) && /hall/.test(JSON.stringify(pagesmod.buildScaffold({ scaffold_items: [] }, { fork: "barnraising", asks: "the parish - unsure, a hall? introduction maybe", pieces: [] }))));
+  ok("the front page says what is sent and when", /goes to Anthropic's API when you press Send/.test(read("index.html")));
 }
 
 /* --------------------------------------------------------------- report */

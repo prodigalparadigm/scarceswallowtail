@@ -7,7 +7,7 @@
  * and a payload and return pages, and touch no DOM.
  */
 
-import { TO_BE_PRICED, WHERE_TO_LOOK, SCAFFOLD_BASE } from "./spine.js";
+import { TO_BE_PRICED, WHERE_TO_LOOK, SCAFFOLD_BASE, isPriced, isNonAnswer, clockRows } from "./spine.js";
 
 const PLATE = {
   cover: "assets/hero.webp",
@@ -20,6 +20,13 @@ const PLATE = {
   clock: "assets/lifecycle.webp",
   scaffold: "assets/ouroboros.webp",
   neighbors: "assets/flyer.webp",
+};
+
+/* Each picture's own shape, so its frame can be the picture's size. */
+const SHAPE = {
+  "assets/hero.webp": [1672, 941], "assets/lifecycle.webp": [1800, 712],
+  "assets/migration.webp": [1024, 1536], "assets/psyche.webp": [1024, 1536],
+  "assets/ouroboros.webp": [1254, 1254], "assets/box.webp": [1536, 1024], "assets/flyer.webp": [280, 210],
 };
 
 const MARKS = {
@@ -50,11 +57,6 @@ function joinList(items) {
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-/* A piece is priced only if the team put a digit in the amount. Anything else,
-   including "about a hundred grand I think", is not a figure and the book says
-   so rather than rounding a sentence into a number. */
-const hasFigure = (s) => /\d/.test(String(s || ""));
-
 /* Fixes brief A7. There is a market figure for land, for a building and for
    a wage. There is no market figure for an endowment or a residency
    programme, and printing one invites a team to go looking for a number
@@ -62,9 +64,18 @@ const hasFigure = (s) => /\d/.test(String(s || ""));
    priced" and stops. */
 function whereToLook(name) {
   const n = String(name || "").toLowerCase();
-  if (/\bland|acre|site|lot|parcel|property\b/.test(n)) return WHERE_TO_LOOK.land;
-  if (/\bbuild|construct|renovat|fit.?out|architect|hospital|school|clinic|office|ward\b/.test(n)) return WHERE_TO_LOOK.construction;
-  if (/\bstaff|salar|wage|nurse|hire|payroll|personnel|faculty|teacher|tutor|doctor|clinician|warden|caretaker\b/.test(n)) return WHERE_TO_LOOK.staffing;
+  /* The thing being bought decides, so "insurance for the building" is
+     insurance and "tools for the staff" are tools. */
+  if (/\b(insurance|insure|liability)/.test(n)) return WHERE_TO_LOOK.insurance;
+  if (/\b(permits?|licen[cs]es?|zoning|planning permission)\b/.test(n)) return WHERE_TO_LOOK.permit;
+  if (/\b(website|software|app|database|booking system|phone line|internet)\b/.test(n)) return WHERE_TO_LOOK.software;
+  if (/\b(vans?|trucks?|bus|buses|vehicles?|trailers?|cars?)\b/.test(n)) return WHERE_TO_LOOK.vehicle;
+  if (/\b(print|flyers?|signs?|signage|notebooks?|paper|leaflets?|posters?|stationery|sign.?(out|in) )/.test(n)) return WHERE_TO_LOOK.print;
+  if (/\b(tools?|shel(f|ves|ving)|racks?|locks?|equipment|furniture|tables?|chairs?|beds?|lights?|lighting|lumber|materials|hardware|ovens?|stoves?|fridges?|computers?|benches|bins|supplies)\b/.test(n)) return WHERE_TO_LOOK.equipment;
+  if (/\b(staff|salar|wage|nurse|hire|payroll|personnel|faculty|teacher|tutor|doctor|clinician|warden|caretaker|coordinator|manager)/.test(n)) return WHERE_TO_LOOK.staffing;
+  if (/\b(sheds?|greenhouses?|barns?|garages?|cabins?|polytunnels?)\b/.test(n)) return WHERE_TO_LOOK.shed;
+  if (/\b(land|acres?|acreage|sites?|lots?|parcels?|property)\b/.test(n)) return WHERE_TO_LOOK.land;
+  if (/\b(build|construct|renovat|fit.?out|architect|hospital|school|clinic|office|ward\b)/.test(n)) return WHERE_TO_LOOK.construction;
   return null;
 }
 
@@ -165,6 +176,9 @@ export function buildScaffold(book, payload) {
     lede: base.lede || "",
     systemNote: base.systemNote || "",
     extra: book.scaffold_items || [],
+    toPrice: (payload.pieces || []).filter((p) => !isPriced(p.amount))
+      .map((p) => { const w = whereToLook(p.name); return w ? `${p.name} - ${w}` : `${p.name} - to be priced`; }),
+    notes: (payload.teamNotes || []).map((x) => `${x.from}: ${x.text}`),
     plate: PLATE.scaffold,
     marks: [],
   });
@@ -174,7 +188,7 @@ export function buildScaffold(book, payload) {
 /* Addendum 3 item 2. The cover title was cut by character count and came out
    mid-word. Take the first sentence or clause instead, and never break a
    word. The team can also type their own at binding, which wins. */
-function bookTitle(book, payload) {
+export function bookTitle(book, payload) {
   const given = String(payload.title || "").trim();
   if (given) return given;
   return titleFrom(book.title || payload.project || "The project");
@@ -221,29 +235,37 @@ function parseAsks(text) {
     if (/money|funding|gift|cash|particip/.test(tail)) found.push("money");
 
     const key = role.toLowerCase().replace(/^(the|a|an)\s+/, "");
-    if (!byRole.has(key)) byRole.set(key, { role, asks: new Set() });
+    if (!byRole.has(key)) byRole.set(key, { role, asks: new Set(), said: [] });
+    /* Anything on the line beyond the plain ask is kept in their words.
+       It used to be dropped, and a question the team had asked went with it. */
+    const rest = tail.replace(/\b(advice|introductions?|money|and|or|an?|the)\b|[^a-z]+/g, "");
+    if (rest) byRole.get(key).said.push(line.slice(cut + 3).trim());
     for (const f of found) byRole.get(key).asks.add(f);
   }
 
   const out = { advice: [], introduction: [], money: [], unsorted: [], total: byRole.size };
-  for (const { role, asks } of byRole.values()) {
+  for (const { role, asks, said } of byRole.values()) {
     const ordered = ORDER.filter((a) => asks.has(a));
-    if (!ordered.length) { out.unsorted.push({ role, asks: [] }); continue; }
-    out[ordered[0]].push({ role, asks: ordered });
+    if (!ordered.length) { out.unsorted.push({ role, asks: [], said }); continue; }
+    out[ordered[0]].push({ role, asks: ordered, said });
   }
   return out;
 }
+
+const tick = (key, html) =>
+  `<li><label><input type="checkbox" data-tick="${esc(key)}"><span>${html}</span></label></li>`;
 
 function asksHtml(a) {
   const label = { advice: "advice", introduction: "an introduction", money: "money" };
   const line = (x) => {
     const rest = x.asks.slice(1);
     return `${esc(x.role)}<em style="color:var(--color-text-muted)"> - ${esc(label[x.asks[0]] || "not yet decided")}` +
-      (rest.length ? `, then ${esc(rest.map((r) => label[r]).join(" and "))}` : "") + `</em>`;
+      (rest.length ? `, then ${esc(rest.map((r) => label[r]).join(" and "))}` : "") + `</em>` +
+      (x.said?.length ? `<br><em style="color:var(--color-text-muted);font-size:var(--text-xs)">In your words: ${esc(x.said.join("; "))}</em>` : "");
   };
   const block = (heading, when, items) => items.length
     ? `<h3>${esc(heading)}</h3><p style="color:var(--color-text-muted);font-size:var(--text-xs);margin-top:var(--space-1)">${esc(when)}</p>
-       <ul>${items.map((i) => `<li><span>${line(i)}</span></li>`).join("")}</ul>`
+       <ul>${items.map((i) => tick(i.role, line(i))).join("")}</ul>`
     : "";
   return `<div class="scaffold">
     ${block("Ask for advice", "First, with a draft in your hand.", a.advice)}
@@ -271,7 +293,7 @@ export function ledgerTable(pieces) {
 
 function ledgerHtml(pieces) {
   const rows = pieces.map((p) => {
-    const known = hasFigure(p.amount);
+    const known = isPriced(p.amount);
     const no = /^no$/i.test(String(p.sustains || "").trim());
     return `<tr>
       <td data-label="Piece">${esc(p.name)}${p.where ? `<br><em style="color:var(--color-text-muted);font-size:var(--text-xs)">${esc(p.where)}</em>` : ""}</td>
@@ -286,7 +308,7 @@ function ledgerHtml(pieces) {
     </tr>`;
   }).join("");
 
-  const unpriced = pieces.filter((p) => !hasFigure(p.amount)).length;
+  const unpriced = pieces.filter((p) => !isPriced(p.amount)).length;
   /* Addendum 2 item 12. A piece that never covers its own costs is a
      different ask from a building, and the book says which ones they are
      rather than letting them sit in a column of one-off numbers. */
@@ -298,7 +320,7 @@ function ledgerHtml(pieces) {
   </table>
   <p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
     In kind and cash are entered the same way: the value is the value.
-    ${unpriced ? `${unpriced} of these ${unpriced === 1 ? "is" : "are"} not priced yet. Each one is priced from a market figure for that place, and the donor is shown how the number was made.` : ""}
+    ${unpriced ? `${unpriced} of these ${unpriced === 1 ? "is" : "are"} not priced yet, and the book says so rather than guess. Where a row names somewhere to look, that is where a real figure can be found.` : ""}
   </p>
   ${forever.length ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-3)">
     <strong>${esc(joinList(forever.map((p) => p.name)))}</strong>
@@ -316,39 +338,31 @@ export function clockTable(payload) {
 }
 
 function clockHtml(payload) {
-  const year = parseInt(String(payload.clockYear || "").match(/\d{4}/)?.[0] || "", 10);
   const lines = String(payload.clock || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-
-  if (!year) {
-    return `<div class="page__body">${lines.map((x) => `<p>${esc(x)}</p>`).join("") ||
-      "<p>No date was given.</p>"}</div>`;
-  }
 
   /* A row may name its own year - "2031 - the dean is hired" - and otherwise
      it is the year before the row above it. Projects do not have something
      happen in every single year, and forcing a consecutive count would have
      printed years nobody claimed. */
-  const rows = [`<tr><td class="num">${year}</td><td><strong>The doors open.</strong></td></tr>`];
-  let last = year;
-  for (const line of lines) {
-    const m = line.match(/^(\d{4})\s*[-:.\u2013]?\s*(.*)$/);
-    const y = m ? parseInt(m[1], 10) : last - 1;
-    const text = m ? m[2].trim() : line;
-    rows.push(`<tr><td class="num">${y}</td><td>${esc(text)}</td></tr>`);
-    last = y;
+  const read = clockRows(payload.clockYear, payload.clock);
+  if (!read.length) {
+    return `<div class="page__body">${lines.map((x) => `<p>${esc(x)}</p>`).join("") ||
+      "<p>No date was given.</p>"}</div>`;
   }
+
+  const rows = read.map((r) => `<tr><td class="num">${r.year}</td><td>${r.open ? `<strong>${esc(r.text)}</strong>` : esc(r.text)}</td></tr>`);
 
   return `<table class="ledger">
       <thead><tr><th style="text-align:right">By the end of</th><th>This has to be true</th></tr></thead>
       <tbody>${rows.join("")}</tbody>
     </table>
-    ${payload.clockPrecedent ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
+    ${!isNonAnswer(payload.clockPrecedent) ? `<p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
       Somebody has already built one. How long theirs took: ${esc(midSentence(payload.clockPrecedent))}</p>` : ""}`;
 }
 
 const notesHtml = (payload) => `
   <div class="page__body">
-    <p><span class="mark mark--composite">composite</span> The people in this book are not real people. Each is built out of many the team has served, and no real person is identifiable in any of them. The donor knows this, and should. Tragedy is in abundance.</p>
+    <p><span class="mark mark--composite">composite</span> The people in this book are not real people. Each is made from what the team knows about many people like them, and no real person is identifiable in any of them.</p>
     <p><span class="mark mark--imagining">an imagining</span> The pages that describe the finished place describe something that does not exist yet. They are written as an imagining, not as a report.</p>
     <p><span class="mark mark--estimate">estimate, not a quote</span> Nothing in the ledger is a quote. Every figure came from the team, and every gap says so plainly rather than being filled in.</p>
     ${payload.filmPage ? `<p>The panes of the little film carry the first two marks where they apply. They are drawn by the site's own engraving engine, designed with Claude Opus 5.6. They are not sourced images, and nobody in them is a real person.</p>` : ""}
@@ -361,11 +375,13 @@ function colophonHtml(payload) {
       ${payload.fork === "patronage" ? "patronage: part of the value comes from a named champion"
         : payload.fork === "barnraising" ? "a barn-raising: the community owns it, at least emotionally"
         : "still open"}.</p>
-    <p>Every word in this book came from the team that sat the interview. No figure appears that they did not give.
+    <p>${payload.boundBy === "engine"
+      ? "The story in this book came from the team that sat the interview. The tool shaped their answers into pages, and wrote the page titles and the line on the cover."
+      : "The story in this book is in the words of the team that sat the interview. The tool laid it out in pages."} No figure appears that they did not give.
       Nothing was looked up, and no person was researched or profiled.</p>
     <p style="color:var(--color-text-muted);font-size:var(--text-sm)">${payload.filmPage
       ? `No pictures are drawn in the book itself. Its panels are frames and its plates are the site's own engravings. The little film is drawn: every pane is cut, line by line, by the site's own procedural engraving engine, designed with Claude Opus 5.6. None is a sourced image. They are concept sketches, here to get people dreaming and not to replace an artist.`
-      : `No pictures are drawn in this version. The panels are frames and the plates are the site's own engravings.`}</p>
+      : `The pictures are the site's own engravings. None was drawn for this project.`}</p>
   </div>`;
 }
 
@@ -379,13 +395,15 @@ export function pageHtml(p, payload) {
   if (p.kind === "notes") return head + notesHtml(payload);
   if (p.kind === "colophon") return head + colophonHtml(payload);
   if (p.kind === "scaffold") {
-    const list = (xs) => `<ul>${xs.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ul>`;
+    const list = (xs) => `<ul>${xs.map((i) => tick(i, esc(i))).join("")}</ul>`;
     return head +
       /* Her words, verbatim, first on the page. Not a checklist item, not
          paraphrased, not punctuated into house style. */
       (p.lede ? `<blockquote class="scaffold__lede">${esc(p.lede)}</blockquote>` : "") +
       `<div class="scaffold">${list(p.items)}` +
       (p.extra?.length ? `<h3>For this project in particular</h3>${list(p.extra)}` : "") +
+      (p.toPrice?.length ? `<h3>Still to price, and where to look</h3>${list(p.toPrice)}` : "") +
+      (p.notes?.length ? `<h3>To settle, moved here from the book</h3>${list(p.notes)}` : "") +
       `</div>` +
       (p.systemNote ? `<p class="scaffold__system">${esc(p.systemNote)}</p>` : "") +
       marksHtml(p.marks);
@@ -404,8 +422,8 @@ export function pageHtml(p, payload) {
         `<p class="verdict"><span>Help, compete, or need as a partner</span>${esc(verdict.trim().replace(/\.$/, ""))}</p>`);
   }
   const panel = p.plate
-    ? `<div class="page__panel"><img src="${p.plate}" alt="" loading="lazy"></div>`
-    : `<div class="page__panel"><p class="page__panel-note">No picture is drawn for this page in this version of the tool.</p></div>`;
+    ? `<div class="page__panel" style="--w:${SHAPE[p.plate][0]};--h:${SHAPE[p.plate][1]}"><img src="${p.plate}" alt=""></div>`
+    : "";
 
   return head + `<div class="page__body">${body}</div>` + panel + marksHtml(p.marks);
 }
@@ -536,4 +554,22 @@ export function offlineBook(payload) {
     ending_pages: pageify(find("ending"), "The better ending"),
     scaffold_items: [],
   };
+}
+
+/* The film's own version of the two tables: one thing at a time, large enough
+   to read across a room. A long list shares cards rather than running on. */
+const share = (xs, most) => {
+  const per = Math.max(1, Math.ceil(xs.length / most));
+  return Array.from({ length: Math.ceil(xs.length / per) }, (_, i) => xs.slice(i * per, (i + 1) * per));
+};
+export function ledgerCards(pieces) {
+  return share(pieces || [], 8).map((group) => `<div class="fcard">${group.map((p) =>
+    `<p class="fcard__name">${esc(p.name)}</p><p class="fcard__say">${isPriced(p.amount) ? esc(p.amount) : "to be priced"}</p>`).join("")}</div>`);
+}
+export function clockCards(payload) {
+  const rows = clockRows(payload.clockYear, payload.clock);
+  const lines = String(payload.clock || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const all = rows.length ? rows.map((r) => [r.year, r.text]) : lines.map((x) => ["", x]);
+  return share(all, 6).map((group) => `<div class="fcard">${group.map(([y, t]) =>
+    (y ? `<p class="fcard__name">${y}</p>` : "") + `<p class="fcard__say">${esc(t)}</p>`).join("")}</div>`);
 }
