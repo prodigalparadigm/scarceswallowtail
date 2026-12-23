@@ -214,7 +214,7 @@ export function titleFrom(text, max = 72) {
    role sits in the section of the EARLIEST thing it is asked for, because
    the whole point of the ordering is what you do first. */
 function parseAsks(text) {
-  const ORDER = ["advice", "introduction", "money"];
+  const ORDER = ["advice", "introduction", "goods", "money"];
   const byRole = new Map();
 
   for (const raw of String(text || "").split(/\r?\n/)) {
@@ -232,18 +232,19 @@ function parseAsks(text) {
     const found = [];
     if (/advice|advis/.test(tail)) found.push("advice");
     if (/introduc/.test(tail)) found.push("introduction");
+    if (/\b(space|goods|in.kind|use of|room|hall|venue|supplies|materials|equipment)\b/.test(tail)) found.push("goods");
     if (/money|funding|gift|cash|particip/.test(tail)) found.push("money");
 
     const key = role.toLowerCase().replace(/^(the|a|an)\s+/, "");
     if (!byRole.has(key)) byRole.set(key, { role, asks: new Set(), said: [] });
     /* Anything on the line beyond the plain ask is kept in their words.
        It used to be dropped, and a question the team had asked went with it. */
-    const rest = tail.replace(/\b(advice|introductions?|money|and|or|an?|the)\b|[^a-z]+/g, "");
+    const rest = tail.replace(/\b(advice|introductions?|space|goods|money|and|or|an?|the)\b|[^a-z]+/g, "");
     if (rest) byRole.get(key).said.push(line.slice(cut + 3).trim());
     for (const f of found) byRole.get(key).asks.add(f);
   }
 
-  const out = { advice: [], introduction: [], money: [], unsorted: [], total: byRole.size };
+  const out = { advice: [], introduction: [], goods: [], money: [], unsorted: [], total: byRole.size };
   for (const { role, asks, said } of byRole.values()) {
     const ordered = ORDER.filter((a) => asks.has(a));
     if (!ordered.length) { out.unsorted.push({ role, asks: [], said }); continue; }
@@ -256,7 +257,7 @@ const tick = (key, html) =>
   `<li><label><input type="checkbox" data-tick="${esc(key)}"><span>${html}</span></label></li>`;
 
 function asksHtml(a) {
-  const label = { advice: "advice", introduction: "an introduction", money: "money" };
+  const label = { advice: "advice", introduction: "an introduction", goods: "space or goods", money: "money" };
   const line = (x) => {
     const rest = x.asks.slice(1);
     return `${esc(x.role)}<em style="color:var(--color-text-muted)"> - ${esc(label[x.asks[0]] || "not yet decided")}` +
@@ -270,8 +271,9 @@ function asksHtml(a) {
   return `<div class="scaffold">
     ${block("Ask for advice", "First, with a draft in your hand.", a.advice)}
     ${block("Ask for an introduction", "Also first. An introduction costs the person nothing and is worth more than a list.", a.introduction)}
+    ${block("Ask for space or goods", "Next. A gift in kind counts the same as cash.", a.goods)}
     ${block("Ask for money", "Last, with the finished book.", a.money)}
-    ${block("Not yet decided", "Say which of the three each of these is before you go.", a.unsorted)}
+    ${block("Not yet decided", "Say which of the four each of these is before you go.", a.unsorted)}
   </div>
   <p class="page__panel-note" style="max-width:none;margin-top:var(--space-4)">
     The order is not a preference. An ask for money made before the story is

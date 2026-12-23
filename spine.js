@@ -101,7 +101,7 @@ export const CHAPTERS = [
     n: 4,
     title: "The place",
     bookTitle: "A day in the finished place",
-    question: "Now put that family inside the finished project. What does a day there look like?",
+    question: "Now put those people inside the finished project. What does a day there look like?",
     note: "The project built, open and working. Walk through one day with the people in it. This is the chapter donors remember, so take your time in it.",
     placeholder: "Morning to evening. What they see, where they go, who they meet, what is different.",
     minChars: 60,
@@ -114,7 +114,7 @@ export const CHAPTERS = [
     bookTitle: "The better ending",
     question: "How does their story end with this project in the world?",
     note: "The ending they get because the thing exists, set against the one they were headed for in chapter three.",
-    placeholder: "Where this family is a year or five years on, and what made the difference.",
+    placeholder: "Where these people are a year or five years on, and what made the difference.",
     minChars: 40,
     imagining: true,
   },
@@ -142,11 +142,11 @@ export const CHAPTERS = [
        a team asked the price first tends to answer with a number it cannot
        justify. The order of this array is the order on screen. */
     fields: [
-      { id: "size", label: "How many do you serve at one time?", placeholder: "A count if you have one." },
-      { id: "where", label: "Where?", placeholder: "The town or area this piece sits in." },
+      { id: "size", label: "How many people can use this at one time?", hint: "Leave blank if it doesn't apply.", placeholder: "A count if you have one." },
+      { id: "where", label: "Where will this be?", hint: "Leave blank if it doesn't apply.", placeholder: "The town or area this piece sits in." },
       { id: "mode", label: "Gift in kind, or a purchase?", placeholder: "Either is fine. The value is the value." },
       { id: "amount", label: "How much?", placeholder: "A figure if you have one, or “I don't know”." },
-      { id: "tax", label: "Tax status?", placeholder: "Anything you know about how this is treated." },
+      { id: "tax", label: "Would a gift toward this piece be tax-deductible, if you know?", placeholder: "Anything you know about how this is treated." },
       /* Addendum 2 item 12. A piece that never covers its own costs is a
          different ask from a building, and the book says so rather than
          letting it sit in a column of one-off numbers. */
@@ -176,7 +176,7 @@ export const CHAPTERS = [
        the years always count back correctly and the model never arithmetics
        a date. */
     question: "What year do the doors open?",
-    note: "Then walk it backwards. One line per year before that, most recent first: what has to be true by the end of that year for the doors to open on time. If somebody has already built something like this, it is worth asking them how long theirs took.",
+    note: "Then walk it backwards. For each year before that: what has to be done by the end of it for the doors to open on time. If somebody has already built something like this, it is worth asking them how long theirs took.",
     placeholder: "One line per year, counting back from the year before opening.\nThe building is finished and signed off\nConstruction starts and the money is committed\nThe land is bought\nThe seed money is in",
     minChars: 10,
     fields: [
@@ -199,7 +199,7 @@ export const CHAPTERS = [
          and it is what is safe to put in a book that gets handed around. */
       barnraising: {
         question: "Who would you talk to first, and what would you be asking of them?",
-        note: "Roles, not names. “A local family foundation - participation, not ownership.” “The parish council - the use of the hall.” Barn-raisings run long and start with a pot of seed money: an anonymous individual, a community trust, a government grant, an organizational grant. Then the two lists: the communities that will use the service, and the community that will host it and gain the jobs and the trade.",
+        note: "Roles, not names. “A local family foundation - participation, not ownership.” “The parish council - the use of the hall.” Barn-raisings run long and start with a pot of seed money: an anonymous individual, a community trust, a government grant, an organizational grant. Then the two lists: the communities that will use the service, and the community that will host it and gain the jobs and the trade. On a small project these may be the same people. If so, one list is enough.",
         placeholder: "One per line, as a role and what you would ask of it.\nA local family foundation - participation, not ownership\nThe parish council - the use of the hall",
       },
       patronage: {
@@ -225,9 +225,9 @@ export const CHAPTERS = [
     title: "The money search",
     subtitle: "What you are asking for, and in what order",
     filesInto: "money",
-    question: "Of each one you just named: are you asking for advice, an introduction, or money?",
-    note: "Mark each line with one of the three. The order is not yours to choose and the book will set it: advice and introductions come first, with a draft in your hand, and money comes last, with the finished book. An ask for money made before the story is finished is the ask you only get to make once.",
-    placeholder: "One per line, ending in advice, introduction or money.\nA local family foundation - money\nA friend with standing - introduction\nThe parish council - advice",
+    question: "Of each one you just named: are you asking for advice, an introduction, space or goods, or money?",
+    note: "Mark each line with one of the four. The order is not yours to choose and the book will set it: advice and introductions come first, with a draft in your hand, then space or goods, and money comes last, with the finished book. An ask for money made before the story is finished is the ask you only get to make once.",
+    placeholder: "One per line, ending in advice, introduction, space or goods, or money.\nA local family foundation - money\nA friend with standing - introduction\nThe parish council - space",
     minChars: 10,
     kind: "list",
   },

@@ -378,6 +378,8 @@ a, button, input, textarea, select { transition: color var(--transition-interact
 .iv__added li, .review li { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); }
 .iv__added li p { font-family: var(--font-display); }
 .iv__added mark { background: oklch(0.8 0.12 75 / .55); color: inherit; padding-inline: 2px; border-radius: 2px; }
+.iv__hint { font-size: var(--text-xs); color: var(--color-text-muted); }
+#t-years { margin-bottom: var(--space-5); }
 .iv__more { padding-top: var(--space-4); border-top: 1px solid var(--color-divider); }
 .iv__passage label.iv__more-q { font-family: var(--font-display); font-size: var(--text-base); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--color-ink); margin-top: var(--space-2); }
 .iv__more textarea { min-height: 72px; border-style: solid; }

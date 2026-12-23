@@ -373,7 +373,7 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
     rails.checkTurn({ passage: "She comes from Millbrook.", draft_composite: null }, said)
       .findings.length === 0);
   ok("the page puts the draft in the editable box and relabels it",
-    /A draft composite - what have I got wrong\?/.test(read("interview.js")));
+    /Here is a draft\. Change anything that is wrong, right in the box\./.test(read("interview.js")));
 }
 
 /* The assembly rail must cover every page group the schema defines, derived
@@ -537,8 +537,8 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
 
   /* Item 6. */
   const asks = spine.byId("asks");
-  ok("there is a question about advice, introduction or money",
-    asks && /advice, an introduction, or money/.test(asks.question));
+  ok("there is a question about advice, introduction, space or goods, or money",
+    asks && /advice, an introduction, space or goods, or money/.test(asks.question));
   ok("it files into the money chapter", asks.filesInto === "money");
   ok("the ORDER is applied in code, not asked of the model",
     /parseAsks/.test(readBook()) && /Ask for advice/.test(readBook()) &&
@@ -567,7 +567,7 @@ const DEMO = pagesmod.buildBook(pagesmod.offlineBook(DEMO_PAYLOAD), DEMO_PAYLOAD
   const f = spine.byId("piece").fields.map((x) => x.id);
   ok("size is asked before price", f.indexOf("size") < f.indexOf("amount"));
   ok("the size question is hers",
-    /How many do you serve at one time\?/.test(spine.byId("piece").fields[0].label));
+    /How many people can use this at one time\?/.test(spine.byId("piece").fields[0].label));
 
   const n = spine.byId("neighbors");
   ok("there is a neighbors chapter", !!n);

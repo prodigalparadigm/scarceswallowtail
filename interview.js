@@ -13,7 +13,7 @@
 import { CHAPTERS, TOC_CHAPTERS, WELCOME, STORY_CHAPTERS, byId, mergedPassage,
          DOSSIER_DECLINE, dossierAsk, ROLES_ONLY, LIST_REPLY,
          personNames, looksLikeNameList, payloadFrom, pieceKey, isPriced,
-         boxAnswers, addedWords, readsLikeANote } from "./spine.js";
+         boxAnswers, clockRows, addedWords, readsLikeANote } from "./spine.js";
 import { BOUND_KEY, TICKS_KEY, assemble } from "./load.js";
 import { splitSentences } from "./bookpages.js";
 
@@ -177,7 +177,7 @@ function render() {
     const store = fieldStore(step);
     fieldsEl.innerHTML = spec.map((f) => `
       <div class="iv__passage">
-        <label for="pf-${f.id}">${esc(f.label)}</label>
+        <label for="pf-${f.id}">${esc(f.label)}</label>${f.hint ? `<p class="iv__hint">${esc(f.hint)}</p>` : ""}
         ${f.choices
           ? `<div class="iv__foot" role="group" aria-label="${esc(f.label)}">${f.choices.map((c) =>
               `<button class="btn btn--small ${store[f.id] === c ? "btn--light" : "btn--quiet"}" type="button"
@@ -186,7 +186,7 @@ function render() {
                placeholder="${esc(f.placeholder)}" style="min-height:48px;font-family:var(--font-body)">${esc(store[f.id] || "")}</textarea>`}
       </div>`).join("");
     for (const t of fieldsEl.querySelectorAll("[data-pf]")) {
-      t.addEventListener("input", () => { fieldStore(step)[t.dataset.pf] = t.value; save(); });
+      t.addEventListener("input", () => { fieldStore(step)[t.dataset.pf] = t.value; save(); if (t.dataset.pf === "year") drawYears(step); });
     }
     for (const b of fieldsEl.querySelectorAll("[data-pc]")) {
       b.addEventListener("click", () => { fieldStore(step)[b.dataset.pc] = b.dataset.pv; save(); render(); });
@@ -201,10 +201,11 @@ function render() {
   input.value = draft?.text ?? prev?.answer ?? "";
   $("t-count").textContent = "";
   $("t-status").textContent = "";
+  drawYears(step);
 
   $("t-passage").closest(".iv__passage").hidden = false;
   $("t-passage-label").textContent = prev?.drafted
-    ? "A draft composite - what have I got wrong?"
+    ? "Here is a draft. Change anything that is wrong, right in the box."
     : "Filed for the book - edit it until it is right";
   if (prev?.passage) {
     $("t-reflection").textContent = prev.reflection || "";
@@ -217,6 +218,31 @@ function render() {
   renderExtras(step);
   if (draft?.failed) sayFailed("Your last answer did not go through. It is still in the box.");
   input.focus();
+}
+
+/* The clock, a box for each year, once there is a year to count back from.
+   Counting backwards down a blank box was the hard part. What is typed here is
+   written into the answer as "2030 - the roof is on", which is how the book
+   has always read it, so an older answer opens in these boxes too. */
+function drawYears(step) {
+  const box = $("t-years"), input = $("t-input");
+  const open = step.id === "clock" && +(String(fieldStore(step)?.year || "").match(/\d{4}/)?.[0] || 0);
+  const has = new Map();
+  if (open) for (const r of clockRows(open, input.value)) {
+    if (!r.open) has.set(r.year, has.has(r.year) ? `${has.get(r.year)}; ${r.text}` : r.text);
+  }
+  const years = new Set(has.keys());
+  for (let y = open - 1; open && y >= Math.max(new Date().getFullYear(), open - 10); y--) years.add(y);
+  box.hidden = !years.size;
+  input.hidden = !!years.size;
+  box.innerHTML = [...years].sort((a, b) => b - a).map((y) => `<div class="iv__passage">
+    <label for="yr-${y}">By the end of ${y}, what has to be done?</label>
+    <textarea id="yr-${y}" data-year="${y}" rows="1" style="min-height:48px;font-family:var(--font-body)">${esc(has.get(y) || "")}</textarea></div>`).join("");
+  for (const t of box.querySelectorAll("textarea")) t.addEventListener("input", () => {
+    input.value = [...box.querySelectorAll("textarea")].filter((x) => x.value.trim())
+      .map((x) => `${x.dataset.year} - ${x.value.trim().replace(/\s*\n\s*/g, "; ")}`).join("\n");
+    input.dispatchEvent(new Event("input"));
+  });
 }
 
 /* The parts of a reply that need something back: words the tool added to a
@@ -245,7 +271,8 @@ function renderExtras(step) {
 
   /* One line per answer is how these chapters are read, so a reply typed in a
      box of its own would become a line of the list. They keep the list. */
-  const boxed = a?.followup && !LINE_CHAPTERS.includes(step.id) && step.id !== "pieces";
+  /* A draft is corrected in its own box, so it needs no second one asking. */
+  const boxed = a?.followup && !a.drafted && !LINE_CHAPTERS.includes(step.id) && step.id !== "pieces";
   $("t-more").hidden = !boxed;
   if (boxed) { $("t-more-q").textContent = a.followup; $("t-more-in").value = ""; }
 
@@ -608,7 +635,7 @@ async function takeAnswer() {
     $("t-passage").value = declined ? (S.answers[answerKey(step)]?.passage || "") : filed;
     $("t-passage").closest(".iv__passage").hidden = declined;
     $("t-passage-label").textContent = drafted
-      ? "A draft composite - what have I got wrong?"
+      ? "Here is a draft. Change anything that is wrong, right in the box."
       : "Filed for the book - edit it until it is right";
     $("t-reflect").hidden = false;
     flag(turn.notice, turn.railFallback);
@@ -618,7 +645,7 @@ async function takeAnswer() {
     if (declined) $("t-more").hidden = true;
 
     const bits = [];
-    if (turn.followup && $("t-more").hidden) bits.push(drafted ? turn.followup : `One more: ${turn.followup}`);
+    if (turn.followup && $("t-more").hidden && !drafted) bits.push(drafted ? turn.followup : `One more: ${turn.followup}`);
     if (S.lastSpill?.length) bits.push(`Filed under ${S.lastSpill.join(" and ")} as well.`);
     status.textContent = bits.join("  ");
     renderToc();
